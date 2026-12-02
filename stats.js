@@ -73,7 +73,7 @@
   }
   function takeSnapshot(g) {
     var rd = g.round, short = s(rd.$class().$short_name());
-    var snap = { label: short + ' ' + s(g.$turn()) + (short === 'OR' ? '.' + s(call(rd, 'round_num')) : ''), prices: {}, hold: {}, cash: {}, priv: {}, value: {}, minors: {}, companies: {}, corpCash: {}, pos: {} };
+    var snap = { label: short + ' ' + s(g.$turn()) + (short === 'OR' ? '.' + s(call(rd, 'round_num')) : ''), prices: {}, hold: {}, cash: {}, priv: {}, value: {}, minors: {}, companies: {}, corpCash: {}, pos: {}, loans: {} };
     var corps = g.$corporations();
     snap.bank = num(call(call(g, 'bank'), 'cash'));
     try { var lg0 = g.$log(); snap.act = lg0.length ? num(call(lg0[lg0.length - 1], 'action_id')) : 0; } catch (e0a) { snap.act = 0; }
@@ -84,6 +84,7 @@
       var sp = call(c, 'share_price');
       if (sp) { snap.prices[s(c.$name())] = num(call(sp, 'price')); var co = call(sp, 'coordinates'); if (co && co.length) snap.pos[s(c.$name())] = [num(co[0]), num(co[1])]; }
       snap.corpCash[s(c.$name())] = num(call(c, 'cash'));
+      var ln0 = (call(c, 'loans') || []).length; if (ln0) snap.loans[s(c.$name())] = ln0;
     });
     g.$players().forEach(function (p) {
       var pn = s(p.$name()), h = {};
@@ -314,6 +315,101 @@
     } catch (eO) { out.own = null; }
     return out;
   }
+  // Loans, shorts and takeovers (the 1817 family): the market zones, open shorts, the M&A log and the auction in progress.
+  // Everything here is read from the rules engine or its log; nothing is guessed from the title's name.
+  function dealInfo(g, r, corps, log, finished, loanInfo) {
+    var ZONE = /^(acquisition|liquidation)$/;
+    var mkt = call(call(g, 'stock_market'), 'market') || [];
+    var cellType = function (cl) { return cl && !nil(cl) ? s(call(cl, 'type')) : ''; };
+    var hasZones = mkt.some(function (row) { return (row || []).some(function (cl) { return ZONE.test(cellType(cl)); }); });
+    var shortsOk = rt(g, 'entity_shorts');
+    if (!loanInfo && !hasZones && !shortsOk) return null;
+    var loanVal = num(call(g, 'loan_value')) || 0;
+    var out = { zones: hasZones, corps: {}, shorts: [], shortDone: {}, events: [], ma: null, liqHad: {}, loanValue: loanVal, shortsOk: shortsOk };
+    var engCorp = {}; g.$corporations().forEach(function (co) { engCorp[s(co.$name())] = co; });
+    corps.forEach(function (c) {
+      var co = engCorp[c.name]; if (!co) return;
+      var sp = call(co, 'share_price'), o = { zone: '', toMA: null, size: '', debt: c.loans * loanVal };
+      if (sp) {
+        o.zone = cellType(sp);
+        var xy = call(sp, 'coordinates');
+        if (hasZones && xy && xy.length) {
+          var row = mkt[num(xy[0])] || [], col = num(xy[1]), j = col, n = 0;
+          if (ZONE.test(o.zone)) o.toMA = 0;
+          else { for (j = col - 1; j >= 0; j--) { var cl = row[j]; if (!cl || nil(cl)) continue; n++; if (ZONE.test(cellType(cl))) { o.toMA = n; break; } } }
+        }
+      }
+      try { if (rt(g, 'corporation_size_name')) o.size = s(g.$corporation_size_name(co)); } catch (eSz) {}
+      try { var pl = r.paid_loans; o.paid = !!(pl && !nil(pl) && pl['$[]'](co) === true); } catch (ePl) {}
+      out.corps[c.name] = o;
+    });
+    // Short ledger from the log: opened at, closed by buying back, settled in a takeover; dividends paid while short
+    var open = {}, divPaid = {}, done = out.shortDone, key = function (p, c) { return p + '\u0001' + c; };
+    var moneyOf = function (txt) { var v = Number(String(txt).replace(/[^0-9.\-]/g, '')); return isFinite(v) ? v : 0; };
+    var roundLbl = '', lastWin = {}, ev = out.events;
+    for (var i = 0; i < log.length; i++) {
+      var msg = s(call(log[i], 'message')), x;
+      if (!msg) continue;
+      if ((x = /^-- (.+?) --$/.exec(msg)) && /Round/.test(x[1])) { roundLbl = x[1].replace(/ \(of \d+\)/, ''); continue; }
+      if ((x = /^(.+?) shorts an? (\d+)% share of (.+?) for (\S+)$/.exec(msg))) { (open[key(x[1], x[3])] = open[key(x[1], x[3])] || []).push(moneyOf(x[4])); continue; }
+      if ((x = /^(.+?) buys an? (\d+)% share of (.+?) (?:from .*? )?for (\S+)$/.exec(msg)) && open[key(x[1], x[3])] && open[key(x[1], x[3])].length) {
+        var at = open[key(x[1], x[3])].shift(), d0 = done[x[1]] = done[x[1]] || { n: 0, gain: 0 }; d0.n++; d0.gain += at - moneyOf(x[4]); continue;
+      }
+      if ((x = /^(.+?) (?:pays out|pays) .*?\(([^()]*\bto\b[^()]*)\)\s*$/.exec(msg))) {
+        x[2].split(', ').forEach(function (part) { var y = /^(\S+) to (.+)$/.exec(part); if (y && /-/.test(y[1])) { var k2 = key(y[2], x[1]); divPaid[k2] = (divPaid[k2] || 0) + Math.abs(moneyOf(y[1])); } });
+        continue;
+      }
+      if ((x = /^(.+?) wins the auction of (.+?) for (\S+)$/.exec(msg))) { lastWin[x[2]] = { who: x[1], price: moneyOf(x[3]) }; continue; }
+      if ((x = /^(.+?) acquires (.+?) receiving/.exec(msg)) && engCorp[x[2]]) { ev.forEach(function (z) { if (z.corp === x[2]) z.done = true; }); ev.push({ round: roundLbl, kind: 'acquired', corp: x[2], by: x[1], who: (lastWin[x[2]] || {}).who || '', price: (lastWin[x[2]] || {}).price, id: num(call(log[i], 'action_id')) }); continue; }
+      if ((x = /^(.+?) merges with (.+?) at share price (\S+)/.exec(msg))) { ev.push({ round: roundLbl, kind: 'merged', corp: x[2], by: x[1], price: moneyOf(x[3]), id: num(call(log[i], 'action_id')) }); continue; }
+      if ((x = /^(.+?) converts from (\d+) to (\d+) shares/.exec(msg))) { ev.push({ round: roundLbl, kind: 'converted', corp: x[1], from: +x[2], to: +x[3], id: num(call(log[i], 'action_id')) }); continue; }
+      if ((x = /^(.+?) has no trains and liquidates/.exec(msg))) { ev.push({ round: roundLbl, kind: 'liquidated', corp: x[1], why: 'it ended its turn without a train', id: num(call(log[i], 'action_id')) }); continue; }
+      if ((x = /^(.+?) cannot afford (\S+) interest and goes into liquidation/.exec(msg))) { ev.push({ round: roundLbl, kind: 'liquidated', corp: x[1], why: 'it could not pay ' + x[2] + ' interest', id: num(call(log[i], 'action_id')) }); continue; }
+      if ((x = /^(.+?) cannot purchase required tokens and liquidates/.exec(msg))) { ev.push({ round: roundLbl, kind: 'liquidated', corp: x[1], why: 'it could not buy the stations it needed', id: num(call(log[i], 'action_id')) }); continue; }
+      if ((x = /^-- (.+?) enters liquidation \(it has no president\) --/.exec(msg))) { ev.push({ round: roundLbl, kind: 'liquidated', corp: x[1], why: 'its president went bankrupt', id: num(call(log[i], 'action_id')) }); continue; }
+      if ((x = /^(.+?) is being liquidated, bank offers \S+, corporation had (\S+) and (\d+) loans?/.exec(msg))) { out.liqHad[x[1]] = { cash: moneyOf(x[2]), loans: +x[3] }; var lastE = null; for (var e0 = ev.length - 1; e0 >= 0; e0--) if (ev[e0].corp === x[1]) { lastE = ev[e0]; break; } if (!lastE || lastE.kind !== 'liquidated' || lastE.done) ev.push({ round: roundLbl, kind: 'liquidated', corp: x[1], why: 'its share price fell into the liquidation zone', id: num(call(log[i], 'action_id')) }); continue; }
+      if ((x = /^(.+?) offered for acquisition$/.exec(msg))) { ev.push({ round: roundLbl, kind: 'offered', corp: x[1], id: num(call(log[i], 'action_id')) }); continue; }
+      if ((x = /^Bank liquidates (.+?) for /.exec(msg))) { ev.forEach(function (z) { if (z.corp === x[1]) z.done = true; }); ev.push({ round: roundLbl, kind: 'closed', corp: x[1], id: num(call(log[i], 'action_id')) }); continue; }
+      if ((x = /^(.+?) settles (.+?) debts for (\S+)$/.exec(msg))) { for (var e1 = ev.length - 1; e1 >= 0; e1--) if (ev[e1].corp === x[2]) { ev[e1].debtBy = x[1]; ev[e1].debt = moneyOf(x[3]); break; } continue; }
+      if ((x = /^(.+?) settles with shareholders (\S+) = (\S+)(?: \((.*)\))?$/.exec(msg))) {
+        for (var e2 = ev.length - 1; e2 >= 0; e2--) if (ev[e2].corp === x[1] && ev[e2].kind !== 'offered') { ev[e2].perShare = moneyOf(x[3]); break; }
+        // every short of this company is settled here
+        Object.keys(open).forEach(function (k3) { var pc = k3.split('\u0001'); if (pc[1] !== x[1] || !open[k3].length) return; var d1 = done[pc[0]] = done[pc[0]] || { n: 0, gain: 0 }; open[k3].forEach(function (at2) { d1.n++; d1.gain += at2 - moneyOf(x[3]); }); open[k3] = []; });
+        continue;
+      }
+    }
+    // Open shorts: the engine is the truth for how many; the log gives the prices they were opened at (the latest ones)
+    if (shortsOk) g.$players().forEach(function (p) {
+      var pn = s(p.$name());
+      g.$corporations().forEach(function (co) {
+        var sh = []; try { sh = g.$entity_shorts(p, co) || []; } catch (eS) { return; }
+        if (!sh.length) return;
+        var cn = s(co.$name()), c = corps.filter(function (z) { return z.name === cn; })[0], prices = (open[key(pn, cn)] || []).slice(-sh.length);
+        var pct = sh.reduce(function (a, z) { return a + Math.abs(num(call(z, 'percent'))); }, 0);
+        var avg = prices.length ? prices.reduce(function (a, z) { return a + z; }, 0) / prices.length : null;
+        var now = c && c.price != null ? c.price : null;
+        out.shorts.push({ player: pn, corp: cn, n: sh.length, pct: pct, avg: avg, known: prices.length, price: now, paper: avg != null && now != null ? (avg - now) * sh.length : null, div: divPaid[key(pn, cn)] || 0 });
+      });
+    });
+    out.divPaid = {}; Object.keys(divPaid).forEach(function (k4) { var pn2 = k4.split('\u0001')[0]; out.divPaid[pn2] = (out.divPaid[pn2] || 0) + divPaid[k4]; });
+    // The takeover auction in progress (Acquisition round)
+    try {
+      var st = call(r, 'active_step'), stn = st ? s(st.$class().$name()).split('::').pop() : '';
+      if (!finished && st && stn === 'Acquire') {
+        var target = call(st, 'auctioning_corporation') || call(st, 'auctioning') || st.offer, mode = s(st.mode);
+        if (target && !nil(target)) {
+          var tn = s(target.$name()), hb = null; try { hb = st.$highest_bid(target); } catch (eH) { hb = null; }
+          var tc = corps.filter(function (z) { return z.name === tn; })[0] || {};
+          var minBid = null; try { minBid = num(st.$min_bid(target)); } catch (eM) {}
+          var had = mode === 'liquidate' ? out.liqHad[tn] : null;
+          out.ma = { corp: tn, mode: mode, color: tc.color, cash: had ? had.cash : tc.cash, loans: had ? had.loans : tc.loans, trains: (tc.trains || []).map(function (z) { return z.name; }), shares: tc.totalShares, price: tc.price,
+            president: tc.president, minBid: minBid, high: hb && !nil(hb) ? { price: num(hb.$price()), who: nameOf(call(hb, 'entity')) } : null,
+            queue: (call(r, 'offering') || []).map(function (z) { return s(z.$name()); }).filter(function (z) { return z !== tn; }), offerOnly: !!(st.offer && !nil(st.offer) && st.offer === target) };
+        }
+      }
+    } catch (eMa) {}
+    return out;
+  }
   function extract(g, raw) {
     var cfg = Object.assign({}, CONFIG.default, CONFIG[raw.title] || {});
     var money = function (v) {
@@ -462,6 +558,14 @@
       snaps.forEach(function (sn) { Object.keys(sn.prices).forEach(function (k) { allCorpNames[k] = 1; }); });
       prices = { labels: snaps.map(function (sn) { return sn.label; }), series: Object.keys(allCorpNames).map(function (name) {
         return { name: name, color: corpColor[name] || '#9a9a9a', values: snaps.map(function (sn) { return sn.prices[name] == null ? null : sn.prices[name]; }) };
+      }) };
+    }
+    // Loans per company at the end of each round (titles with company loans)
+    var debtHist = null;
+    if (snaps.length > 1) {
+      var debtNames = {}; snaps.forEach(function (sn) { Object.keys(sn.loans || {}).forEach(function (k) { debtNames[k] = 1; }); });
+      if (Object.keys(debtNames).length) debtHist = { labels: snaps.map(function (sn) { return sn.label; }), series: Object.keys(debtNames).map(function (name) {
+        return { name: name, color: corpColor[name] || '#9a9a9a', values: snaps.map(function (sn) { return sn.prices[name] == null ? null : ((sn.loans || {})[name] || 0); }) };
       }) };
     }
     // Ticker: price now vs previous round and vs the start of the last stock round
@@ -960,7 +1064,12 @@
     if (corps.some(function (c) { return c.loans > 0; }) || rt(g, 'interest_owed')) {
       loanInfo = { rate: num(call(g, 'interest_rate')), future: rt(g, 'future_interest_rate') ? num(call(g, 'future_interest_rate')) : null, value: num(call(g, 'loan_value')),
         total: corps.reduce(function (a, c) { return a + c.loans; }, 0), owed: corps.reduce(function (a, c) { return a + c.interestOwed; }, 0) };
+      try { var ich = call(g, 'interest_change'); if (ich && ich[0]) loanInfo.change = ich[0].map(function (x) { return { text: s(x[0]), rate: num(x[1]) }; }); } catch (eIc) {}
     }
+    var deal = null;
+    try { deal = dealInfo(g, r, corps, log, finished, loanInfo); } catch (eDl) { deal = null; }
+    var exportsTrain = false;
+    try { var tln = call(g, 'timeline'); exportsTrain = !!(tln && tln.some && tln.some(function (x) { return /export/i.test(s(x)); })); } catch (eTl) {}
 
     // Data cards (0.15): track spending, money sources, valuation, train purchases, key moments, score range
     var analysis = null;
@@ -1047,7 +1156,7 @@
       trainGroups: groups, phases: phases, risk: risk,
       ticker: ticker, portfolio: portfolio, holdings: holdings, minors: minorList, companies: companyList, snapErr: SNAP && SNAP.err,
       nextTrain: nextTrain ? { name: s(nextTrain.$name()), sym: s(call(nextTrain, 'sym')), price: num(nextTrain.$price()) } : null,
-      upcomingCount: upcoming.length, notes: notes, pacing: pacing, primer: primer, updated: new Date(), live: live, feed: feed, certNote: certNote, loanInfo: loanInfo, cheapest: cheapest,
+      upcomingCount: upcoming.length, notes: notes, pacing: pacing, primer: primer, updated: new Date(), live: live, feed: feed, certNote: certNote, loanInfo: loanInfo, deal: deal, exportsTrain: exportsTrain, debt: debtHist, cheapest: cheapest,
       events: events, info: info, replay: replay, grid: grid, gridHist: gridHist, bank2: bankInfo, tiles: tileInfo, recap: recap, gameLog: gameLog, routes: routeTable, analysis: analysis, hexMap: hexMap, pin: (raw.settings && raw.settings.pin) ? String(raw.settings.pin) : ''
     };
   }
@@ -1124,6 +1233,7 @@
     '.tk .nm{font-weight:700}.tk .px{font-size:18px;font-weight:650;font-variant-numeric:tabular-nums}.tk .ch{font-size:12px;font-variant-numeric:tabular-nums}.tk svg{grid-row:1/3;grid-column:2}.tk.closed{opacity:.5}',
     '.up{color:var(--good)}.down{color:var(--crit)}.flat{color:var(--text-muted)}',
     '.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}.tabs button{font:inherit;font-size:12px;padding:4px 10px;border-radius:999px;border:1px solid var(--border);background:var(--surface-0);color:var(--text-secondary);cursor:pointer}.tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}',
+    '.dh3{font-size:13px;margin:14px 0 6px;color:var(--text-secondary)}.dma{border:1px solid var(--warn);border-radius:8px;padding:8px 10px;margin:4px 0 8px}' +
     '.pres{color:var(--warn);font-weight:700}.short{color:var(--crit);font-weight:600}.cellv{display:block;font-size:11px;color:var(--text-muted)}',
     '.dsb{width:70px;height:8px;border-radius:4px;background:var(--grid);display:inline-block;overflow:hidden;vertical-align:middle}.dsb i{display:block;height:100%}@media (max-width:620px){.dsb{width:34px}}',
     '.crs{display:flex;flex-wrap:wrap;gap:10px}.crs div{border:1px solid var(--grid);border-radius:10px;padding:6px 12px;min-width:110px}.crs b{font-size:22px;display:block}.crs span{font-size:11.5px;color:var(--text-secondary)}.crd{display:flex;flex-wrap:wrap;gap:3px}.crd span{width:20px;height:20px;border-radius:4px;color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center}',
@@ -2184,6 +2294,8 @@
       'player-value': { t: 'Player value', basic: true, x: 'Cash plus your shares at market price plus private companies. The highest player value at the end wins.' },
       'market': { t: 'Stock market', basic: true, x: oneD ? 'This title has a single-row market: a payout moves the price right, a withhold or a share sale moves it left.' : 'Payout moves the price right, withholding moves it left, each share sold moves it down, and a company sold out at the end of a stock round moves up. Some squares have special meanings (colours).' },
       'short': { t: 'Short selling', basic: false, x: 'Selling a share you do not own, to buy it back later at a lower price. Only some titles allow it (the 1817 family): a short pays the dividend instead of receiving it, and must be closed eventually.' },
+      'ma-zone': { t: 'Acquisition and liquidation zones', basic: false, x: 'The squares at the far left of the stock market in the 1817 family. A company whose price falls into the acquisition zone is offered to the other companies in the next Acquisition round; one in the liquidation zone is auctioned by the bank, and its president pays any loans its cash and the winning bid do not cover. Loans taken, withheld dividends and unsold shares push a price left.' },
+      'liquidation': { t: 'Liquidation', basic: false, x: 'A company that is liquidated stops operating and is auctioned to the other companies. In the 1817 family this happens when its price reaches the liquidation zone, when it ends its turn without a train, or when it cannot pay its interest.' },
       'loan': { t: 'Loans', basic: false, x: 'In some titles (the 1817 family, for example) a company can take loans from the bank, paying interest each operating round; too many loans can force a company to liquidate.' }
     };
   }
@@ -2191,7 +2303,7 @@
   var XI_MAP = [[/^stock round helper$/i, 'stock-round'], [/^round$/i, 'operating-round'], [/^phase$/i, 'phase'], [/^bank( cash)?$/i, 'bank'], [/^certs?$/i, 'cert-limit'], [/^president( now)?$/i, 'president'],
     [/^ipo$/i, 'ipo'], [/^market$/i, 'pool'], [/^shares in the market/i, 'pool'], [/^shares in the initial offering/i, 'ipo'], [/^rusts when$/i, 'rust'], [/^obsolete when$/i, 'obsolete'], [/^train limit/i, 'train-limit'],
     [/^next rust$/i, 'rust'], [/^next train$/i, 'train'], [/^next phase$/i, 'phase'], [/^value$/i, 'player-value'], [/^stock market$/i, 'market'], [/^tokens left$/i, 'token'], [/^routes & revenue$/i, 'route'],
-    [/^minors & private companies$/i, 'private'], [/^priority deal tracker$/i, 'priority'], [/^withholding vs paying out$|^payout or withhold$/i, 'withhold'], [/^train status$/i, 'trainless'], [/^tile manifest$/i, 'tile'], [/^trains, phases & bank$/i, 'train']];
+    [/^minors & private companies$/i, 'private'], [/^priority deal tracker$/i, 'priority'], [/^withholding vs paying out$|^payout or withhold$/i, 'withhold'], [/^train status$/i, 'trainless'], [/^tile manifest$/i, 'tile'], [/^trains, phases & bank$/i, 'train'], [/^to the m&a zone$/i, 'ma-zone'], [/^loans$/i, 'loan'], [/^short positions$/i, 'short'], [/^if liquidated/i, 'liquidation']];
   function addXi(w, d) {
     var doc = w.document, lvl = learnLevel(); if (!lvl) return;
     var G = glossary(d), known = knownSet();
@@ -2263,8 +2375,10 @@
     var L = d.live, txt, cur = (d.phases || []).filter(function (p) { return p.status === 'current'; })[0];
     if (L.isSR) txt = '<b>Stock round.</b> Players take turns: buy a share (usually one per turn), start a company at a par price, or sell shares (selling moves the price down). Everyone passing in a row ends the round. Then the operating rounds start, highest share price first.' + (L.priority ? ' Priority deal: <b>' + esc(L.priority) + '</b>.' : '');
     else if (L.isOR) txt = '<b>Operating round ' + (L.orNum || '') + (L.orsInSet ? ' of ' + L.orsInSet : '') + '.</b> Each company in turn: lay or upgrade a tile → place a station → run its trains → pay out or withhold → buy trains. The president makes the choices.' + (L.orsInSet && L.orNum === L.orsInSet ? ' A stock round comes next.' : '');
+    else if (/Merger|Conversion/i.test(d.roundLabel)) txt = '<b>' + esc(d.roundLabel) + '.</b> Each company in turn may grow (convert from 2 to 5 or from 5 to 10 shares, which puts new shares up for sale) or merge with another company of the same president. An Acquisition round follows.';
+    else if (/Acquisition/i.test(d.roundLabel)) txt = '<b>' + esc(d.roundLabel) + '.</b> Companies in the liquidation zone are auctioned by the bank, companies in the acquisition zone are offered to other companies, and presidents may put a company up for sale. The winning bid is shared out per share; shorts pay it. See <b>Loans, shorts and takeovers</b>.';
     else txt = '<b>' + esc(d.roundLabel) + '.</b> A special round of this title, often an auction of private companies or minors: players bid or buy in turn.';
-    if (lvl === 'intermediate' && !L.isSR && !L.isOR) return '';
+    if (lvl === 'intermediate' && !L.isSR && !L.isOR && !/Merger|Conversion|Acquisition/i.test(d.roundLabel)) return '';
     var tip = '';
     if (lvl === 'beginner' && cur) tip = '<br><span style="color:var(--text-muted)">Phase ' + esc(cur.name) + (cur.trainLimit ? ' · train limit ' + esc(cur.trainLimit) : '') + (cur.ors ? ' · ' + esc(cur.ors) + ' ORs per set' : '') + (d.nextTrain ? ' · next train ' + esc(d.nextTrain.name) + ' ' + esc(d.money(d.nextTrain.price)) : '') + '. Press ⓘ next to a word for what it means, or open the 📖 Glossary (key G) or 📘 Learn this title (key L) in the ⋯ menu.</span>';
     return '<div id="rbanner" class="rbanner">🎓 ' + txt + tip + '</div>';
@@ -2283,7 +2397,7 @@
     buy_train: ['Buy a train', 'from the bank, the bank pool, or another company'], discard_train: ['Discard a train', 'over the train limit'], buy_company: ['Buy a private company', 'from its owner, within the allowed price range'],
     take_loan: ['Take a loan', 'money now, interest every operating round'], payoff_loan: ['Pay off a loan', ''], short: ['Short a share', 'sell a share you do not own, to buy back later'],
     merge: ['Merge', 'combine with another company'], choose: ['Make a choice', 'the rules ask you to pick an option'], assign: ['Assign a bonus', 'put a private company\'s marker on the map'],
-    bankrupt: ['Declare bankruptcy', 'only when nothing else is possible'], sell_company: ['Sell a private company', ''], swap_train: ['Swap a train', ''], convert: ['Convert the company', 'change its size'],
+    bankrupt: ['Declare bankruptcy', 'only when nothing else is possible'], offer: ['Offer a company for sale', 'put a company you run up for sale to the other companies'], remove_token: ['Remove a station', 'over the station limit after a takeover'], sell_company: ['Sell a private company', ''], swap_train: ['Swap a train', ''], convert: ['Convert the company', 'change its size'],
     scrap_train: ['Scrap a train', ''], reassign_trains: ['Move trains', 'between companies'], undo: null, redo: null, message: null, log: null, program_auto_pass: null, end_game: null, hybrid: null, buy_power: ['Buy power', '']
   };
   // Short, hand-written notes on what is special in a title (the rest comes from the engine)
@@ -2611,6 +2725,7 @@
     ['section[data-key="watch-outs"]', 'Watch-outs: what is easy to miss right now. Pick your name under I am in the ⋯ menu to get personal ones.'],
     ['section[data-key="teaching-moments"]', 'Teaching moments: the decisions that shaped the game, with why they mattered.'],
     ['section[data-key="stock-market"]', 'The stock market: every company on its square. Hover or tap a square to see what it means.'],
+    ['section[data-key="loans-shorts-and-takeovers"]', 'Loans, shorts and takeovers (1817 family): debt, how close each company is to the danger zones, open shorts and every takeover so far.'],
     ['section[data-key="trains-phases-bank"]', 'Trains, phases & Bank: which train comes next and what it rusts. The train rush drives the whole game.'],
     ['#mn', 'The ⋯ menu: Learning level, 📖 Glossary (G), 📘 Learn this title (L), privacy, colours and more. Press ? for all keys.']];
   function runTour(w, step) {
@@ -3367,6 +3482,94 @@
     });
     return out;
   }
+  // Loans, shorts and takeovers: one card for the 1817 family (debt, danger zones, shorts, the M&A history)
+  function dealHtml(d, me, dark) {
+    var D = d.deal, m = d.money, L = d.live, h = [];
+    var col = {}; d.corps.forEach(function (c) { col[c.name] = c.color; });
+    var cname = function (n) { return sqw(col[n]) + '<b>' + esc(n) + '</b>'; };
+    h.push('<section class="card wide"><h2>Loans, shorts and takeovers</h2><p class="sub">Company debt, how close each company is to the danger zones of the stock market, open short positions, and every takeover so far.</p>');
+    // The takeover auction going on right now
+    var A = D.ma;
+    if (A) {
+      var bid = A.high ? A.high.price : A.minBid, debt = (A.loans || 0) * D.loanValue, shares = A.shares || 10;
+      var modeTxt = A.mode === 'liquidate' ? 'is being <b>liquidated</b>: the bank auctions it to the other companies' : A.mode === 'acquisition' ? 'is in the <b>acquisition zone</b> and is offered to the other companies' : A.offerOnly ? 'may be <b>offered for sale</b> by its president' : 'is <b>up for sale</b>';
+      var pay = '';
+      if (bid != null) {
+        if (A.mode === 'liquidate') {
+          var pool = (A.cash || 0) + bid - debt;
+          pay = pool >= 0 ? 'At ' + esc(m(bid)) + ' each share gets about <b>' + esc(m(Math.floor(pool / shares))) + '</b> (the bid plus the company\'s ' + esc(m(A.cash || 0)) + ', less ' + esc(m(debt)) + ' of loans), and each short pays that.'
+            : 'At ' + esc(m(bid)) + ' the bid and the company\'s cash do not cover its ' + esc(m(debt)) + ' of loans: shareholders get nothing and ' + (A.president ? esc(A.president) : 'the president') + ' pays the missing <b>' + esc(m(-pool)) + '</b>.';
+        } else pay = 'At ' + esc(m(bid)) + ' each share gets about <b>' + esc(m(Math.floor(bid / shares))) + '</b> (the bid ÷ ' + shares + ' shares), and each short pays that. The buyer takes over its loans.';
+      }
+      h.push('<div class="dma"><p style="margin:0 0 4px">🔨 ' + cname(A.corp) + ' ' + modeTxt + '.</p><p class="sub" style="margin:0 0 4px">It has ' + esc(m(A.cash || 0)) + ' cash, ' + (A.trains.length ? 'trains ' + esc(A.trains.join(', ')) : 'no trains') + ', ' + (A.loans || 0) + ' loan' + (A.loans === 1 ? '' : 's') + (debt ? ' (' + esc(m(debt)) + ')' : '') + ' and ' + shares + ' shares. ' +
+        (A.high ? 'Highest bid: <b>' + esc(m(A.high.price)) + '</b> by ' + esc(A.high.who) + '.' : A.minBid != null ? 'Lowest bid: <b>' + esc(m(A.minBid)) + '</b>.' : '') + '</p>' + (pay ? '<p class="sub" style="margin:0">' + pay + '</p>' : '') +
+        (A.queue.length ? '<p class="sub" style="margin:4px 0 0">Still to come this round: ' + A.queue.map(cname).join(', ') + '.</p>' : '') + '</div>');
+    }
+    // Company health
+    var rows = d.corps.filter(function (c) { return !c.closed && c.price != null && c.floated; });
+    if (rows.length && (D.zones || d.loanInfo)) {
+      var anyRisk = rows.some(function (c) { return c.loans; });
+      h.push('<h3 class="dh3">Company health</h3><div class="tw"><table class="tight"><thead><tr><th>Corp</th><th>Size</th><th>Price</th>' + (D.zones ? '<th title="Steps left on the stock market before the acquisition zone">To the M&amp;A zone</th>' : '') + '<th>Loans</th><th>Interest due</th><th>Treasury</th>' + (anyRisk ? '<th title="If the company is liquidated, its president pays the loans its cash and the winning bid do not cover">If liquidated, president pays</th>' : '') + '<th style="text-align:left">Verdict</th></tr></thead><tbody>');
+      rows.slice().sort(function (a, b) { var x = D.corps[a.name] || {}, y = D.corps[b.name] || {}; return (x.toMA == null ? 99 : x.toMA) - (y.toMA == null ? 99 : y.toMA) || a.name.localeCompare(b.name); }).forEach(function (c) {
+        var o = D.corps[c.name] || {}, debt = c.loans * D.loanValue, verdict;
+        if (o.zone === 'liquidation') verdict = '<span class="st-crit">● in the liquidation zone: auctioned by the bank in the next Acquisition round</span>';
+        else if (o.zone === 'acquisition') verdict = '<span class="st-crit">● in the acquisition zone: offered to other companies in the next Acquisition round</span>';
+        else if (!d.finished && c.trainless && c.operated && D.zones) verdict = '<span class="st-crit">● no train: liquidated if it ends its turn without one</span>';
+        else if (!d.finished && c.interestOwed && c.interestOwed > c.cash && !o.paid) verdict = '<span class="st-warn">◐ cash does not cover the interest yet: it must earn or borrow it, or go into liquidation</span>';
+        else if (o.toMA === 1) verdict = '<span class="st-warn">◐ one step from the zone: one more loan or a withheld dividend puts it there</span>';
+        else if (o.toMA != null && o.toMA <= 3) verdict = '<span class="st-warn">◔ ' + o.toMA + ' steps from the zone</span>';
+        else verdict = '<span class="st-good">✓ safe for now</span>';
+        h.push('<tr data-corp="' + esc(c.name) + '"' + (me && c.president === me ? ' class="merow"' : '') + '><td>' + cname(c.name) + '</td><td>' + esc(o.size || (c.totalShares + ' shares')) + '</td><td>' + esc(m(c.price)) + '</td>' + (D.zones ? '<td>' + (o.toMA == null ? '—' : o.toMA === 0 ? '<b class="st-crit">in it</b>' : o.toMA) + '</td>' : '') +
+          '<td>' + (c.loans ? c.loans + (c.maxLoans ? '/' + c.maxLoans : '') : '—') + '</td><td>' + (c.interestOwed ? esc(m(c.interestOwed)) : '—') + '</td><td>' + esc(m(c.cash)) + '</td>' +
+          (anyRisk ? '<td>' + (debt > c.cash ? esc(m(debt - c.cash)) + ' <small style="color:var(--text-muted)">less the bid</small>' : '—') + '</td>' : '') + '<td style="text-align:left;white-space:normal;min-width:180px">' + verdict + '</td></tr>');
+      });
+      h.push('</tbody></table></div>');
+      if (D.zones) h.push('<p class="sub" style="margin:6px 0 0">Each loan taken, each withheld or zero dividend and each share left in the bank pool at the end of a stock round moves a price one step left; each loan repaid moves it one step right. In the acquisition zone a company is offered to the other companies in the next Acquisition round; in the liquidation zone the bank auctions it, and its president pays any loans that its cash and the winning bid do not cover.</p>');
+    }
+    // Interest
+    var LI = d.loanInfo;
+    if (LI) {
+      h.push('<h3 class="dh3">Interest</h3><p class="sub" style="margin:0">' + LI.total + ' loan' + (LI.total === 1 ? '' : 's') + ' outstanding' + (LI.value ? ' at ' + esc(m(LI.value)) + ' each' : '') + '. Interest rate <b>' + LI.rate + '%</b>' + (LI.future != null && LI.future !== LI.rate ? ' now, <b>' + LI.future + '%</b> from the next operating round' : '') + '. Interest due next operating round: <b>' + esc(m(LI.owed)) + '</b>.</p>');
+      if (LI.change && LI.change.length) h.push('<ul class="notes">' + LI.change.map(function (x) { return '<li>' + esc(x.text) + ': <b>' + x.rate + '%</b></li>'; }).join('') + '</ul>');
+    }
+    h.push('<!--debtchart-->');
+    // Shorts
+    if (D.shortsOk) {
+      h.push('<h3 class="dh3">Short positions</h3>');
+      if (D.shorts.length) {
+        h.push('<div class="tw"><table class="tight"><thead><tr><th>Player</th><th>Corp</th><th>Open</th><th title="Average price the open shorts were sold at">Opened at</th><th>Price now</th><th title="Opened at minus price now, for the open shorts">Gain from price</th><th title="Dividends this player has paid on shorts of this company, during the whole game">Dividends paid</th><th>Net so far</th></tr></thead><tbody>');
+        D.shorts.slice().sort(function (a, b) { return a.player.localeCompare(b.player) || a.corp.localeCompare(b.corp); }).forEach(function (x) {
+          var net = x.paper != null ? x.paper - x.div : null;
+          h.push('<tr' + (me && x.player === me ? ' class="merow"' : '') + '><td>' + esc(x.player) + '</td><td>' + cname(x.corp) + '</td><td>' + x.n + ' × ' + (x.pct / x.n) + '%</td><td>' + (x.avg != null ? esc(m(Math.round(x.avg))) + (x.known < x.n ? ' <small style="color:var(--text-muted)">(' + x.known + ' of ' + x.n + ' known)</small>' : '') : '—') + '</td><td>' + (x.price != null ? esc(m(x.price)) : '—') + '</td>' +
+            '<td>' + (x.paper != null ? '<span class="' + (x.paper >= 0 ? 'st-good' : 'st-crit') + '">' + (x.paper >= 0 ? '+' : '−') + esc(m(Math.abs(Math.round(x.paper)))) + '</span>' : '—') + '</td><td>' + (x.div ? '−' + esc(m(x.div)) : '—') + '</td><td>' + (net != null ? '<b class="' + (net >= 0 ? 'st-good' : 'st-crit') + '">' + (net >= 0 ? '+' : '−') + esc(m(Math.abs(Math.round(net)))) + '</b>' : '—') + '</td></tr>');
+        });
+        h.push('</tbody></table></div>');
+      } else h.push('<p class="sub" style="margin:0">No open short positions' + (d.finished ? ' at the end.' : ' right now.') + '</p>');
+      var dn = Object.keys(D.shortDone).filter(function (p) { return D.shortDone[p].n; });
+      if (dn.length) h.push('<p class="sub" style="margin:6px 0 0">Closed shorts (bought back or settled in a takeover), gain from price only: ' + dn.map(function (p) { var z = D.shortDone[p]; return esc(p) + ' ' + z.n + ' closed, <span class="' + (z.gain >= 0 ? 'st-good' : 'st-crit') + '">' + (z.gain >= 0 ? '+' : '−') + esc(m(Math.abs(Math.round(z.gain)))) + '</span>'; }).join(' · ') + '.</p>');
+      var dp = Object.keys(D.divPaid || {}); if (dp.length) h.push('<p class="sub" style="margin:4px 0 0">Dividends paid on shorts over the game: ' + dp.map(function (p) { return esc(p) + ' ' + esc(m(D.divPaid[p])); }).join(' · ') + '.</p>');
+      h.push('<p class="sub" style="margin:4px 0 0">A short sells a share you do not own: you get its price now, pay its dividends while it is open, and gain if the price falls before you buy it back. Buying a share of that company closes one short. In a takeover every short is settled at the price paid per share.</p>');
+    }
+    // Takeover history
+    var ev = D.events.filter(function (e) { return e.kind !== 'offered'; });
+    if (ev.length) {
+      h.push('<h3 class="dh3">Mergers, conversions and takeovers</h3><div class="tw"><table class="tight"><thead><tr><th>Round</th><th style="text-align:left">What happened</th></tr></thead><tbody>');
+      ev.slice().reverse().forEach(function (e) {
+        var txt;
+        if (e.kind === 'acquired') txt = cname(e.by) + ' bought ' + cname(e.corp) + (e.price != null ? ' for <b>' + esc(m(e.price)) + '</b>' : '') + (e.who ? ' (' + esc(e.who) + '\'s bid)' : '');
+        else if (e.kind === 'merged') txt = cname(e.corp) + ' merged into ' + cname(e.by) + ' at ' + esc(m(e.price));
+        else if (e.kind === 'converted') txt = cname(e.corp) + ' grew from ' + e.from + ' to ' + e.to + ' shares';
+        else if (e.kind === 'liquidated') txt = cname(e.corp) + ' went into <span class="st-crit">liquidation</span>: ' + esc(e.why);
+        else txt = 'No company bought ' + cname(e.corp) + ': the bank closed it';
+        if (e.perShare != null) txt += '; shareholders got ' + esc(m(e.perShare)) + ' a share';
+        if (e.debtBy) txt += '; ' + esc(e.debtBy) + ' paid ' + esc(m(e.debt)) + ' of its loans';
+        h.push('<tr><td style="white-space:nowrap">' + esc(e.round || '') + '</td><td style="text-align:left;white-space:normal">' + txt + '.</td></tr>');
+      });
+      h.push('</tbody></table></div>');
+    }
+    h.push('</section>');
+    return h.join('');
+  }
   function watchOuts(d, me, m) {
     if (d.finished || !d.live) return '';
     var items = [], add = function (lvl, html) { items.push({ lvl: lvl, html: html }); };
@@ -3396,6 +3599,26 @@
     dumpRisks(d).forEach(function (x) {
       if (me && x.to === me) add(x.bad ? 3 : 1, esc(x.pres) + ' could hand you ' + sqw(x.color) + '<b>' + esc(x.corp) + '</b> by selling ' + x.sell + '% in a stock round (you hold ' + x.pct + '%, they hold ' + x.presPct + '%)' + (x.bad ? ' <span class="st-crit">and it has no money for a train</span>' : '') + '.');
     });
+    // 1817 family: train export, the danger zones, interest, liquidation, shorts
+    if (d.exportsTrain && d.live.isOR && nt) add(nb.phase || nb.rust.length ? 2 : 1, 'At the end of this operating round the next train (<b>' + esc(nt.name) + '</b>) is <b>exported</b> even if nobody buys it' + (nb.phase || nb.rust.length ? ', with the same effects as buying it' + (nb.phase ? ': phase <b>' + esc(nb.phase.name) + '</b> starts' : '') + (nb.rust.length ? (nb.phase ? ' and' : ':') + ' trains rust' : '') : '') + '.');
+    var DL = d.deal;
+    if (DL) {
+      d.corps.forEach(function (c) {
+        if (c.closed || c.price == null || !c.floated) return;
+        var o = DL.corps[c.name] || {}, debt = c.loans * DL.loanValue, my = mine(c);
+        if (o.zone === 'liquidation') add(my ? 3 : 1, sqw(c.color) + '<b>' + esc(c.name) + '</b> is in the <b>liquidation zone</b>: the bank auctions it in the next Acquisition round' + (debt > c.cash ? '; ' + (my ? 'you' : esc(c.president)) + ' must pay up to ' + esc(m(debt - c.cash)) + ' of its loans that the bid does not cover' : '') + '.');
+        else if (o.zone === 'acquisition') add(my ? 2 : 1, sqw(c.color) + '<b>' + esc(c.name) + '</b> is in the <b>acquisition zone</b>: other companies may buy it in the next Acquisition round.');
+        else if (my && o.toMA === 1) add(2, sqw(c.color) + '<b>' + esc(c.name) + '</b> is one step from the acquisition zone: one more loan or a withheld dividend puts it there.');
+        if (DL.zones && my && d.live.isOR && c.trainless && c.operated) add(3, sqw(c.color) + '<b>' + esc(c.name) + '</b> has no train: if it ends its turn without one it is <b>liquidated</b>.');
+        if (my && c.interestOwed && c.interestOwed > c.cash && !o.paid) add(2, sqw(c.color) + '<b>' + esc(c.name) + '</b> owes ' + esc(m(c.interestOwed)) + ' interest and has ' + esc(m(c.cash)) + ': if it still cannot pay after running and buying trains, it goes into liquidation and you pay the interest.');
+      });
+      (DL.shorts || []).forEach(function (x) {
+        if (!me || x.player !== me || x.paper == null) return;
+        var net = x.paper - x.div;
+        add(net < 0 ? 2 : 1, 'Your short on ' + sqw((d.corps.filter(function (c) { return c.name === x.corp; })[0] || {}).color) + '<b>' + esc(x.corp) + '</b> (' + x.n + ' × ' + (x.pct / x.n) + '%): opened at about ' + esc(m(Math.round(x.avg))) + ', now ' + esc(m(x.price)) + ', ' + (net >= 0 ? '<span class="st-good">+' : '<span class="st-crit">−') + esc(m(Math.abs(Math.round(net)))) + '</span> so far after dividends paid.');
+      });
+      if (DL.ma) add(1, '🔨 ' + sqw(DL.ma.color) + '<b>' + esc(DL.ma.corp) + '</b> is up for sale now: see <b>Loans, shorts and takeovers</b> for what each share would get.');
+    }
     var en = d.live.end;
     if (en && !en.triggered && en.bankORs != null && en.bankORs <= 2) add(en.bankORs <= 1 ? 2 : 1, 'The bank is likely to break in about <b>' + en.bankORs.toFixed(1) + ' ORs</b> at this pace.');
     if (!items.length) return '';
@@ -3770,6 +3993,14 @@
     if (d.loanInfo) h.push('<p class="sub" style="margin:6px 0 0">Loans: ' + d.loanInfo.total + ' outstanding' + (d.loanInfo.value ? ' at ' + esc(m(d.loanInfo.value)) + ' each' : '') + ' · interest rate <b>' + d.loanInfo.rate + '%</b>' + (d.loanInfo.future != null && d.loanInfo.future !== d.loanInfo.rate ? ' now, <b>' + d.loanInfo.future + '%</b> next' : '') + ' · total interest due next operating round <b>' + esc(m(d.loanInfo.owed)) + '</b></p>');
     if (d.notes.length) h.push('<ul class="notes">' + d.notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>');
     h.push('</section>');
+
+    // Loans, shorts and takeovers (1817 family)
+    var dlModel = null, dlChart = null;
+    if (d.deal) {
+      var dh = dealHtml(d, me, dark);
+      if (d.debt) { dlModel = { labels: d.debt.labels, fmt: function (v) { return v + (v === 1 ? ' loan' : ' loans'); }, series: d.debt.series }; dlChart = lineChart(dlModel, { title: 'Loans per company', dark: dark, events: d.events, height: 200 }); }
+      h.push(dh.replace('<!--debtchart-->', dlChart ? '<h3 class="dh3">Loans over time</h3><p class="sub" style="margin:0 0 4px">Loans each company holds at the end of each round.</p>' + legend(dlModel.series, dark) + '<div class="chart" id="c-debt">' + dlChart.svg + '<div class="tip"></div></div>' : ''));
+    }
 
     // Minors & private companies
     if ((d.minors && d.minors.length) || (d.companies && d.companies.length)) {
@@ -4230,6 +4461,7 @@
     });
     attachHover(doc, doc.getElementById('c-rev'), rModel, rChart);
     attachHover(doc, doc.getElementById('c-price'), pModel, pChart);
+    if (dlChart) attachHover(doc, doc.getElementById('c-debt'), dlModel, dlChart);
     var hwS = doc.getElementById('hw');
     if (hwS) {
       var hwSel = null, hwApply = function (k, v) {
@@ -4704,7 +4936,7 @@
   var GROUPS = {
     live: [
       { id: 'now', title: 'Now', keys: ['now', 'your-turn-explained', 'watch-outs', 'what-just-happened', 'standings', 'stock-round-helper', 'threat-radar', 'pressure-gauge', 'game-end-clock'] },
-      { id: 'companies', title: 'Companies', keys: ['stock-ticker', 'stock-market', 'market-heat-map', 'market-flight-paths', 'corporations', 'company-timeline', 'share-price', 'company-revenue-per-operating-round', 'ownership-over-time', 'ownership-streamgraph', 'who-holds-what', 'valuation', 'company-report-cards', 'minors-private-companies'] },
+      { id: 'companies', title: 'Companies', keys: ['stock-ticker', 'stock-market', 'market-heat-map', 'market-flight-paths', 'corporations', 'loans-shorts-and-takeovers', 'company-timeline', 'share-price', 'company-revenue-per-operating-round', 'ownership-over-time', 'ownership-streamgraph', 'who-holds-what', 'valuation', 'company-report-cards', 'minors-private-companies'] },
       { id: 'trains', title: 'Trains & board', keys: ['trains-phases-bank', 'routes-revenue', 'money-map', 'stations-explained', 'train-history', 'train-flows', 'train-graveyard', 'tile-manifest'] },
       { id: 'money', title: 'Money', keys: ['company-profit-and-loss', 'cash-flow-per-player', 'where-the-money-came-from', 'money-flow', 'portfolios'] },
       { id: 'history', title: 'Players & history', keys: ['player-value-over-time', 'rank-bump-chart', 'score-race', 'game-poster', 'key-moments', 'board-and-replay', 'game-log', 'president-changes', 'priority-deal-tracker', 'turn-pacing'] },
@@ -4715,7 +4947,7 @@
       { id: 'history', title: 'Players & history', keys: ['board-and-replay', 'game-log', 'president-changes', 'priority-deal-tracker', 'turn-pacing'] },
       { id: 'analysis', title: 'Analysis', keys: ['decision-score', 'style-fingerprint', 'what-if-lines', 'what-if-sandbox', 'career', 'decisions-review', 'pressure-gauge'] },
       { id: 'money', title: 'Money', keys: ['company-profit-and-loss', 'cash-flow-per-player', 'where-the-money-came-from', 'money-flow', 'portfolios', 'valuation'] },
-      { id: 'companies', title: 'Companies', keys: ['stock-ticker', 'stock-market', 'market-heat-map', 'market-flight-paths', 'corporations', 'company-timeline', 'share-price', 'company-revenue-per-operating-round', 'ownership-over-time', 'ownership-streamgraph', 'who-holds-what', 'company-report-cards', 'minors-private-companies'] },
+      { id: 'companies', title: 'Companies', keys: ['stock-ticker', 'stock-market', 'market-heat-map', 'market-flight-paths', 'corporations', 'loans-shorts-and-takeovers', 'company-timeline', 'share-price', 'company-revenue-per-operating-round', 'ownership-over-time', 'ownership-streamgraph', 'who-holds-what', 'company-report-cards', 'minors-private-companies'] },
       { id: 'trains', title: 'Trains & board', keys: ['trains-phases-bank', 'routes-revenue', 'money-map', 'stations-explained', 'train-history', 'train-flows', 'train-graveyard', 'tile-manifest', 'game-info'] }
     ]
   };
