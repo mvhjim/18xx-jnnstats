@@ -361,7 +361,11 @@
       }
       if ((x = /^(.+?) wins the auction of (.+?) for (\S+)$/.exec(msg))) { lastWin[x[2]] = { who: x[1], price: moneyOf(x[3]) }; continue; }
       if ((x = /^(.+?) acquires (.+?) receiving/.exec(msg)) && engCorp[x[2]]) { ev.forEach(function (z) { if (z.corp === x[2]) z.done = true; }); ev.push({ round: roundLbl, kind: 'acquired', corp: x[2], by: x[1], who: (lastWin[x[2]] || {}).who || '', price: (lastWin[x[2]] || {}).price, id: num(call(log[i], 'action_id')) }); continue; }
-      if ((x = /^(.+?) merges with (.+?) at share price (\S+)/.exec(msg))) { ev.push({ round: roundLbl, kind: 'merged', corp: x[2], by: x[1], price: moneyOf(x[3]), id: num(call(log[i], 'action_id')) }); continue; }
+      if ((x = /^(.+?) merges with (.+?) at share price (\S+)/.exec(msg))) {
+        // shorts of the absorbed company move to the survivor at the merged price: count the old ones as closed there
+        var mp = moneyOf(x[3]);
+        Object.keys(open).forEach(function (k5) { var pc5 = k5.split('\u0001'); if (pc5[1] !== x[2] || !open[k5].length) return; var d5 = done[pc5[0]] = done[pc5[0]] || { n: 0, gain: 0 }; var k6 = key(pc5[0], x[1]); open[k6] = open[k6] || []; open[k5].forEach(function (at5) { d5.n++; d5.gain += at5 - mp; open[k6].push(mp); }); open[k5] = []; });
+        ev.push({ round: roundLbl, kind: 'merged', corp: x[2], by: x[1], price: moneyOf(x[3]), id: num(call(log[i], 'action_id')) }); continue; }
       if ((x = /^(.+?) converts from (\d+) to (\d+) shares/.exec(msg))) { ev.push({ round: roundLbl, kind: 'converted', corp: x[1], from: +x[2], to: +x[3], id: num(call(log[i], 'action_id')) }); continue; }
       if ((x = /^(.+?) has no trains and liquidates/.exec(msg))) { ev.push({ round: roundLbl, kind: 'liquidated', corp: x[1], why: 'it ended its turn without a train', id: num(call(log[i], 'action_id')) }); continue; }
       if ((x = /^(.+?) cannot afford (\S+) interest and goes into liquidation/.exec(msg))) { ev.push({ round: roundLbl, kind: 'liquidated', corp: x[1], why: 'it could not pay ' + x[2] + ' interest', id: num(call(log[i], 'action_id')) }); continue; }
@@ -3546,7 +3550,7 @@
         h.push('</tbody></table></div>');
       } else h.push('<p class="sub" style="margin:0">No open short positions' + (d.finished ? ' at the end.' : ' right now.') + '</p>');
       var dn = Object.keys(D.shortDone).filter(function (p) { return D.shortDone[p].n; });
-      if (dn.length) h.push('<p class="sub" style="margin:6px 0 0">Closed shorts (bought back or settled in a takeover), gain from price only: ' + dn.map(function (p) { var z = D.shortDone[p]; return esc(p) + ' ' + z.n + ' closed, <span class="' + (z.gain >= 0 ? 'st-good' : 'st-crit') + '">' + (z.gain >= 0 ? '+' : '−') + esc(m(Math.abs(Math.round(z.gain)))) + '</span>'; }).join(' · ') + '.</p>');
+      if (dn.length) h.push('<p class="sub" style="margin:6px 0 0">Closed shorts (bought back, settled in a takeover, or carried into the surviving company of a merger at the merger price), gain from price only: ' + dn.map(function (p) { var z = D.shortDone[p]; return esc(p) + ' ' + z.n + ' closed, <span class="' + (z.gain >= 0 ? 'st-good' : 'st-crit') + '">' + (z.gain >= 0 ? '+' : '−') + esc(m(Math.abs(Math.round(z.gain)))) + '</span>'; }).join(' · ') + '.</p>');
       var dp = Object.keys(D.divPaid || {}); if (dp.length) h.push('<p class="sub" style="margin:4px 0 0">Dividends paid on shorts over the game: ' + dp.map(function (p) { return esc(p) + ' ' + esc(m(D.divPaid[p])); }).join(' · ') + '.</p>');
       h.push('<p class="sub" style="margin:4px 0 0">A short sells a share you do not own: you get its price now, pay its dividends while it is open, and gain if the price falls before you buy it back. Buying a share of that company closes one short. In a takeover every short is settled at the price paid per share.</p>');
     }
