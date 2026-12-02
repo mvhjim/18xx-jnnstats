@@ -721,12 +721,14 @@
       if (mt && mp != null) cheapest = { name: s(mt.$name()), price: num(mp), pool: discSet.has(mt) };
     } catch (e) {}
     if (!cheapest && nextTrain) cheapest = { name: s(nextTrain.$name()), price: num(nextTrain.$price()), pool: false };
+    // Titles where a president never pays for a train (the 1817 family: a company without a train is liquidated instead)
+    var noEbuy = false; try { noEbuy = s(g.$class().$const_get('MUST_BUY_TRAIN')) === 'never'; } catch (eMb) {}
     corps.forEach(function (c) {
       if (!cheapest) { c.buy = null; return; }
       var pc = playerCash[c.president] || 0, gap = cheapest.price - c.cash;
       var full = c.trainLimit && c.trains.length >= c.trainLimit;
       c.buy = gap <= 0 ? { kind: full ? 'full' : 'treasury' }
-        : c.trainless ? (pc >= gap ? { kind: 'emergency', add: gap } : { kind: 'stuck', add: gap, shortAfter: gap - pc })
+        : c.trainless && !noEbuy ? (pc >= gap ? { kind: 'emergency', add: gap } : { kind: 'stuck', add: gap, shortAfter: gap - pc })
         : { kind: 'short', add: gap };
       c.buy.loanRoom = c.maxLoans > c.loans && (c.loans > 0 || rt(g, 'interest_owed')) ? c.maxLoans - c.loans : 0;
     });
@@ -1160,7 +1162,7 @@
       trainGroups: groups, phases: phases, risk: risk,
       ticker: ticker, portfolio: portfolio, holdings: holdings, minors: minorList, companies: companyList, snapErr: SNAP && SNAP.err,
       nextTrain: nextTrain ? { name: s(nextTrain.$name()), sym: s(call(nextTrain, 'sym')), price: num(nextTrain.$price()) } : null,
-      upcomingCount: upcoming.length, notes: notes, pacing: pacing, primer: primer, updated: new Date(), live: live, feed: feed, certNote: certNote, loanInfo: loanInfo, deal: deal, exportsTrain: exportsTrain, debt: debtHist, cheapest: cheapest,
+      upcomingCount: upcoming.length, notes: notes, pacing: pacing, primer: primer, updated: new Date(), live: live, feed: feed, certNote: certNote, loanInfo: loanInfo, deal: deal, exportsTrain: exportsTrain, noEbuy: noEbuy, debt: debtHist, cheapest: cheapest,
       events: events, info: info, replay: replay, grid: grid, gridHist: gridHist, bank2: bankInfo, tiles: tileInfo, recap: recap, gameLog: gameLog, routes: routeTable, analysis: analysis, hexMap: hexMap, pin: (raw.settings && raw.settings.pin) ? String(raw.settings.pin) : ''
     };
   }
@@ -2285,7 +2287,7 @@
       'rust': { t: 'Rust', basic: true, x: 'When the first train of a certain type is bought, older trains are removed from the game at once.' + (rustTxt.length ? ' In ' + T + ': ' + rustTxt.join('; ') + '.' : '') },
       'obsolete': { t: 'Obsolete', basic: false, x: 'An obsolete train is on its way out: it can usually run one more time and is then removed. Not every title uses this.' + (obsTxt.length ? ' In ' + T + ': ' + obsTxt.join('; ') + '.' : '') },
       'train-limit': { t: 'Train limit', basic: false, x: 'How many trains one company may own. It usually falls in later phases; extra trains go to the bank pool.' + (d.trainLimit ? ' Now: ' + d.trainLimit + '.' : '') },
-      'trainless': { t: 'Emergency train buy', basic: false, x: 'A company that must own a train but has none, and cannot afford one, gets help from its president, who pays the rest from their own cash. If that is not enough, they may have to sell shares, and in the worst case go bankrupt.' },
+      'trainless': d.noEbuy ? { t: 'A company without trains', basic: false, x: 'In this title a president never pays for a train. A company without one earns nothing' + (d.deal && d.deal.zones ? ', and if it ends its turn without one it is liquidated' : '') + '.' } : { t: 'Emergency train buy', basic: false, x: 'A company that must own a train but has none, and cannot afford one, gets help from its president, who pays the rest from their own cash. If that is not enough, they may have to sell shares, and in the worst case go bankrupt.' },
       'token': { t: 'Station (token)', basic: true, x: 'A company\'s marker in a city. Routes must start from one of its own stations, and a city full of other companies\' stations blocks routes through it.' },
       'route': { t: 'Route and revenue', basic: true, x: 'Each train runs a route along connected track, visiting up to its number of stops. Revenue is the sum of the stops\' values; one train may not reuse track another of the same company\'s trains uses.' },
       'tile': { t: 'Tile lay and upgrade', basic: true, x: 'Each operating turn a company may lay a yellow tile or upgrade one (yellow → green → brown → grey) when the phase allows that colour. Upgrades usually raise city values.' },
@@ -2568,7 +2570,8 @@
     if (cl) { var dots = ''; for (var i = 0; i < Math.min(cl, 20); i++) dots += '<rect x="' + (i * 14) + '" y="6" width="11" height="16" rx="2" fill="' + (i < cl - 2 ? A : '#555') + '"/>';
       cards.push(['cert-limit', 'Certificate limit', 'Every share and private company is a certificate. You may hold at most ' + cl + ' in this game; at the limit you cannot buy, and over it you must sell.', svgBox(300, 40, dots + t(0, 36, (cl - 2) + ' of ' + cl + ' used', MU))]); }
     // emergency train buy
-    if (d.cheapest) { var pr = d.cheapest.price;
+    if (d.noEbuy && d.deal && d.deal.zones) cards.push(['liquidation', 'No train means liquidation', 'In this title a president never pays for a train. A company that ends its operating turn without one is liquidated: it stops operating and the bank auctions it to the other companies. A company that cannot pay its loan interest is liquidated too.', svgBox(300, 40, t(0, 24, 'no train at the end of its turn → liquidated → auctioned', MU))]);
+    else if (d.cheapest) { var pr = d.cheapest.price;
       cards.push(['trainless', 'Emergency train buy', 'A company that must own a train but has none, and too little cash, gets the rest from its president\'s own money. If even that is not enough, the president may have to sell shares.',
         svgBox(300, 60, svgBar(0, 8, 90, 'treasury', '#666') + svgBar(94, 8, 130, 'president pays', CR) + t(232, 21, '= ' + m(pr), TX) + t(0, 50, 'The cheapest train now: ' + d.cheapest.name + ' for ' + m(pr) + '.', MU))]); }
     // stations
@@ -3610,8 +3613,8 @@
       d.corps.forEach(function (c) {
         if (c.closed || c.price == null || !c.floated) return;
         var o = DL.corps[c.name] || {}, debt = c.loans * DL.loanValue, my = mine(c);
-        if (o.zone === 'liquidation') add(my ? 3 : 1, sqw(c.color) + '<b>' + esc(c.name) + '</b> is in the <b>liquidation zone</b>: the bank auctions it in the next Acquisition round' + (debt > c.cash ? '; ' + (my ? 'you' : esc(c.president)) + ' must pay up to ' + esc(m(debt - c.cash)) + ' of its loans that the bid does not cover' : '') + '.');
-        else if (o.zone === 'acquisition') add(my ? 2 : 1, sqw(c.color) + '<b>' + esc(c.name) + '</b> is in the <b>acquisition zone</b>: other companies may buy it in the next Acquisition round.');
+        if (o.zone === 'liquidation') add(my ? 3 : 1, sqw(c.color) + '<b>' + esc(c.name) + '</b> is in the <b>liquidation zone</b>: the bank auctions it in ' + (/Acquisition/.test(d.roundLabel) ? 'this' : 'the next') + ' Acquisition round' + (debt > c.cash ? '; ' + (my ? 'you' : esc(c.president)) + ' must pay up to ' + esc(m(debt - c.cash)) + ' of its loans that the bid does not cover' : '') + '.');
+        else if (o.zone === 'acquisition') add(my ? 2 : 1, sqw(c.color) + '<b>' + esc(c.name) + '</b> is in the <b>acquisition zone</b>: other companies may buy it in ' + (/Acquisition/.test(d.roundLabel) ? 'this' : 'the next') + ' Acquisition round.');
         else if (my && o.toMA === 1) add(2, sqw(c.color) + '<b>' + esc(c.name) + '</b> is one step from the acquisition zone: one more loan or a withheld dividend puts it there.');
         if (DL.zones && my && d.live.isOR && c.trainless && c.operated) add(3, sqw(c.color) + '<b>' + esc(c.name) + '</b> has no train: if it ends its turn without one it is <b>liquidated</b>.');
         if (my && c.interestOwed && c.interestOwed > c.cash && !o.paid) add(2, sqw(c.color) + '<b>' + esc(c.name) + '</b> owes ' + esc(m(c.interestOwed)) + ' interest and has ' + esc(m(c.cash)) + ': if it still cannot pay after running and buying trains, it goes into liquidation and you pay the interest.');
