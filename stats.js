@@ -3514,15 +3514,16 @@
     }
     // Company health
     var rows = d.corps.filter(function (c) { return !c.closed && c.price != null && c.floated; });
+    var nextAR = /Acquisition/.test(d.roundLabel) ? 'this' : 'the next';
     if (rows.length && (D.zones || d.loanInfo)) {
       var anyRisk = rows.some(function (c) { return c.loans; });
       h.push('<h3 class="dh3">Company health</h3><div class="tw"><table class="tight"><thead><tr><th>Corp</th><th>Size</th><th>Price</th>' + (D.zones ? '<th title="Steps left on the stock market before the acquisition zone">To the M&amp;A zone</th>' : '') + '<th>Loans</th><th>Interest due</th><th>Treasury</th>' + (anyRisk ? '<th title="If the company is liquidated, its president pays the loans its cash and the winning bid do not cover">If liquidated, president pays</th>' : '') + (d.finished ? '' : '<th style="text-align:left">Verdict</th>') + '</tr></thead><tbody>');
       rows.slice().sort(function (a, b) { var x = D.corps[a.name] || {}, y = D.corps[b.name] || {}; return (x.toMA == null ? 99 : x.toMA) - (y.toMA == null ? 99 : y.toMA) || a.name.localeCompare(b.name); }).forEach(function (c) {
         var o = D.corps[c.name] || {}, debt = c.loans * D.loanValue, verdict;
-        if (o.zone === 'liquidation') verdict = '<span class="st-crit">● in the liquidation zone: auctioned by the bank in the next Acquisition round</span>';
-        else if (o.zone === 'acquisition') verdict = '<span class="st-crit">● in the acquisition zone: offered to other companies in the next Acquisition round</span>';
+        if (o.zone === 'liquidation') verdict = '<span class="st-crit">● in the liquidation zone: auctioned by the bank in ' + nextAR + ' Acquisition round</span>';
+        else if (o.zone === 'acquisition') verdict = '<span class="st-crit">● in the acquisition zone: offered to other companies in ' + nextAR + ' Acquisition round</span>';
         else if (!d.finished && c.trainless && c.operated && D.zones) verdict = '<span class="st-crit">● no train: liquidated if it ends its turn without one</span>';
-        else if (!d.finished && c.interestOwed && c.interestOwed > c.cash && !o.paid) verdict = '<span class="st-warn">◐ cash does not cover the interest yet: it must earn or borrow it, or go into liquidation</span>';
+        else if (!d.finished && c.interestOwed && c.interestOwed > c.cash && !o.paid) verdict = '<span class="st-warn">◐ cash does not cover the interest due at its next turn: it must earn or borrow it, or go into liquidation</span>';
         else if (o.toMA === 1) verdict = '<span class="st-warn">◐ one step from the zone: one more loan or a withheld dividend puts it there</span>';
         else if (o.toMA != null && o.toMA <= 3) verdict = '<span class="st-warn">◔ ' + o.toMA + ' steps from the zone</span>';
         else verdict = '<span class="st-good">✓ safe for now</span>';
