@@ -66,7 +66,7 @@ While a game is in progress:
 - **Follow the round:** the cards that matter in this kind of round move up into Now (stock round helper and market in a stock round; corporations, trains and routes in an operating round). Switch it off in the **⋯** menu.
 - **Now:** who is to act, the order of the round, operating rounds left in the set, priority deal, a personal tile once you pick your name under *I am…*, a train rush warning and a game-end estimate that lists every way the game can end, with how many trains away a trigger train is.
 - **What just happened:** the latest moves, with new ones marked. A second tab, *Since your last turn*, lists everything logged after your own last move (shown when there is something, and once you are picked under *I am…*; the page's logged-in name is picked automatically when it matches a player).
-- **Watch-outs:** a short list of what is easy to miss right now, yours first: the next train rusting your trains, a company of yours short of train money, the certificate limit, a presidency you could lose, a company that could be passed to you, the bank about to break.
+- **Watch-outs:** a short list of what is easy to miss right now, yours first: the next train rusting your trains, a company of yours short of train money, the certificate limit, a presidency you could lose, a company that could be passed to you, the bank about to break. In the 1817 family it also warns about the train exported at the end of each operating round, companies near the acquisition and liquidation zones, interest a company of yours cannot pay yet, your open shorts and the takeover going on now.
 - **Threat radar:** who can buy the next train and what it does, rust ahead, presidencies in play, who could be handed a company, and who is close to the certificate limit.
 - **Stock round helper:** shares available, dividend per share, yield, presidency warnings, and where the price goes if a company pays or withholds.
 - **Your turn:** a green frame around the window, ● in the title, and an optional sound.
@@ -101,7 +101,7 @@ Always:
 - **Game log:** the whole log of the game, one round at a time. Drag the slider (or press ◀ ▶) to walk through the game, search the whole log for a company or player, or jump to your own last move once you pick your name under *I am…*. Every line has the acting player's colour and name on the left, and your own lines are highlighted. Works in finished and live games. Each line has a ↗ link that opens the site's own view of the game at that move.
 - **History (⏱):** press ⏱ at the top and a slider appears. Drag it, or press ◀ ▶, and the whole window shows the game as it was at the end of that round: standings, corporations, trains, bank, market and log. It is paused and read only; **back to now** returns to the current state. Each step replays the game, so it takes a second or two the first time (visited rounds are remembered).
 - **Hover linking:** hover a company anywhere and it lights up in every table and chart on screen.
-- **Corporations:** whether the treasury covers the cheapest train or an emergency buy is needed, train health (*safe*, *will rust*, *obsolete*, *trainless in N buys*), tokens, loans and interest.
+- **Corporations:** whether the treasury covers the cheapest train or an emergency buy is needed (in the 1817 family there are no emergency buys: a company that ends its turn without a train is liquidated), train health (*safe*, *will rust*, *obsolete*, *trainless in N buys*), tokens, loans and interest.
 - **Loans, shorts and takeovers** (1817 family): each company's health and verdict (steps to the acquisition zone, loans, interest due, what its president would pay in a liquidation), the interest-rate outlook, loans over time, every open short with its result so far, the takeover going on now with what each share would get, and the history of mergers, conversions and takeovers.
 - **Minors & private companies** (collapsed by default): owners over time and when each closed.
 
@@ -164,7 +164,7 @@ Not affiliated with 18xx.games; thanks to its authors for an open, well-structur
 
 ## Views
 
-Every card and tab in the window, one picture each. They were taken from two finished games (1846 and 1862) in dark mode, with versions 0.26.0–0.31.0 in privacy mode (players shown as Player 1–4); a few cards that did not change are from 0.25.1. The live-game cards come from the 1846 game in History mode (after OR 5.1), with *I am* set to Player 1. Click a section to open it.
+Every card and tab in the window, one picture each. They were taken from two finished games (1846 and 1862; the 1817 card from a public 1817 game, at a point during the game) in dark mode, with versions 0.26.0–0.31.0 in privacy mode (players shown as Player 1–4); a few cards that did not change are from 0.25.1. The live-game cards come from the 1846 game in History mode (after OR 5.1), with *I am* set to Player 1. Click a section to open it.
 
 <details>
 <summary><b>Top bar, menu and History</b></summary>
@@ -474,6 +474,14 @@ Every card and tab in the window, one picture each. They were taken from two fin
 **Corporations.** President, price, treasury against the cheapest train, trains held, train health, tokens left and recent revenue.
 
 ![Corporations](docs/views/1846-corporations.jpg)
+
+**Loans, shorts and takeovers** (1817 family). The sale going on now, with what each share would get, and in a liquidation what the president must pay. Below it, each company's health: steps to the acquisition zone, loans, interest due, and what its president would pay if it were liquidated.
+
+![Loans, shorts and takeovers: the sale in progress and company health, 1817](docs/views/1817-loans-shorts-takeovers.jpg)
+
+Further down: the interest-rate outlook, loans over time, every open short with its result so far, and the history of mergers, conversions and takeovers.
+
+![Short positions and the takeover history, 1817](docs/views/1817-shorts-takeover-history.jpg)
 
 **Share price.** Price history for every company, with phases shaded and log scale or % change.
 
