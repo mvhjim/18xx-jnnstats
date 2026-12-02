@@ -3509,7 +3509,7 @@
     var rows = d.corps.filter(function (c) { return !c.closed && c.price != null && c.floated; });
     if (rows.length && (D.zones || d.loanInfo)) {
       var anyRisk = rows.some(function (c) { return c.loans; });
-      h.push('<h3 class="dh3">Company health</h3><div class="tw"><table class="tight"><thead><tr><th>Corp</th><th>Size</th><th>Price</th>' + (D.zones ? '<th title="Steps left on the stock market before the acquisition zone">To the M&amp;A zone</th>' : '') + '<th>Loans</th><th>Interest due</th><th>Treasury</th>' + (anyRisk ? '<th title="If the company is liquidated, its president pays the loans its cash and the winning bid do not cover">If liquidated, president pays</th>' : '') + '<th style="text-align:left">Verdict</th></tr></thead><tbody>');
+      h.push('<h3 class="dh3">Company health</h3><div class="tw"><table class="tight"><thead><tr><th>Corp</th><th>Size</th><th>Price</th>' + (D.zones ? '<th title="Steps left on the stock market before the acquisition zone">To the M&amp;A zone</th>' : '') + '<th>Loans</th><th>Interest due</th><th>Treasury</th>' + (anyRisk ? '<th title="If the company is liquidated, its president pays the loans its cash and the winning bid do not cover">If liquidated, president pays</th>' : '') + (d.finished ? '' : '<th style="text-align:left">Verdict</th>') + '</tr></thead><tbody>');
       rows.slice().sort(function (a, b) { var x = D.corps[a.name] || {}, y = D.corps[b.name] || {}; return (x.toMA == null ? 99 : x.toMA) - (y.toMA == null ? 99 : y.toMA) || a.name.localeCompare(b.name); }).forEach(function (c) {
         var o = D.corps[c.name] || {}, debt = c.loans * D.loanValue, verdict;
         if (o.zone === 'liquidation') verdict = '<span class="st-crit">● in the liquidation zone: auctioned by the bank in the next Acquisition round</span>';
@@ -3519,9 +3519,9 @@
         else if (o.toMA === 1) verdict = '<span class="st-warn">◐ one step from the zone: one more loan or a withheld dividend puts it there</span>';
         else if (o.toMA != null && o.toMA <= 3) verdict = '<span class="st-warn">◔ ' + o.toMA + ' steps from the zone</span>';
         else verdict = '<span class="st-good">✓ safe for now</span>';
-        h.push('<tr data-corp="' + esc(c.name) + '"' + (me && c.president === me ? ' class="merow"' : '') + '><td>' + cname(c.name) + '</td><td>' + esc(o.size || (c.totalShares + ' shares')) + '</td><td>' + esc(m(c.price)) + '</td>' + (D.zones ? '<td>' + (o.toMA == null ? '—' : o.toMA === 0 ? '<b class="st-crit">in it</b>' : o.toMA) + '</td>' : '') +
+        h.push('<tr data-corp="' + esc(c.name) + '"' + (me && c.president === me ? ' class="merow"' : '') + '><td>' + cname(c.name) + '</td><td>' + esc(/^\d+$/.test(o.size || '') ? o.size + ' shares' : (o.size || (c.totalShares + ' shares'))) + '</td><td>' + esc(m(c.price)) + '</td>' + (D.zones ? '<td>' + (o.toMA == null ? '—' : o.toMA === 0 ? '<b class="st-crit">in it</b>' : o.toMA) + '</td>' : '') +
           '<td>' + (c.loans ? c.loans + (c.maxLoans ? '/' + c.maxLoans : '') : '—') + '</td><td>' + (c.interestOwed ? esc(m(c.interestOwed)) : '—') + '</td><td>' + esc(m(c.cash)) + '</td>' +
-          (anyRisk ? '<td>' + (debt > c.cash ? esc(m(debt - c.cash)) + ' <small style="color:var(--text-muted)">less the bid</small>' : '—') + '</td>' : '') + '<td style="text-align:left;white-space:normal;min-width:180px">' + verdict + '</td></tr>');
+          (anyRisk ? '<td>' + (debt > c.cash ? esc(m(debt - c.cash)) + ' <small style="color:var(--text-muted)">less the bid</small>' : '—') + '</td>' : '') + (d.finished ? '' : '<td style="text-align:left;white-space:normal;min-width:180px">' + verdict + '</td>') + '</tr>');
       });
       h.push('</tbody></table></div>');
       if (D.zones) h.push('<p class="sub" style="margin:6px 0 0">Each loan taken, each withheld or zero dividend and each share left in the bank pool at the end of a stock round moves a price one step left; each loan repaid moves it one step right. In the acquisition zone a company is offered to the other companies in the next Acquisition round; in the liquidation zone the bank auctions it, and its president pays any loans that its cash and the winning bid do not cover.</p>');
@@ -3998,7 +3998,7 @@
     var dlModel = null, dlChart = null;
     if (d.deal) {
       var dh = dealHtml(d, me, dark);
-      if (d.debt) { dlModel = { labels: d.debt.labels, fmt: function (v) { return v + (v === 1 ? ' loan' : ' loans'); }, series: d.debt.series }; dlChart = lineChart(dlModel, { title: 'Loans per company', dark: dark, events: d.events, height: 200 }); }
+      if (d.debt) { dlModel = { labels: d.debt.labels, fmt: function (v) { return v % 1 ? '' : v + (v === 1 ? ' loan' : ' loans'); }, series: d.debt.series }; dlChart = lineChart(dlModel, { title: 'Loans per company', dark: dark, events: d.events, height: 200 }); }
       h.push(dh.replace('<!--debtchart-->', dlChart ? '<h3 class="dh3">Loans over time</h3><p class="sub" style="margin:0 0 4px">Loans each company holds at the end of each round.</p>' + legend(dlModel.series, dark) + '<div class="chart" id="c-debt">' + dlChart.svg + '<div class="tip"></div></div>' : ''));
     }
 
