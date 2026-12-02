@@ -2436,7 +2436,9 @@
     '1817': ['Companies start small (2 shares) and can grow (5, then 10 shares).',
       'Companies take loans, paying interest every OR; too much debt and a low price can force liquidation.',
       'You may short shares: a short pays the dividend instead of receiving it, and must be closed later.',
-      'A merger and acquisition round lets companies merge or buy each other.']
+      'A merger and acquisition round lets companies merge or buy each other.',
+      'A president never pays for a train: a company that ends its turn without one is liquidated.',
+      'At the end of each operating round the next train is exported (removed), even if nobody buys it.']
   };
   var STATION_NOTE = 'Stations: a company\'s routes must start from one of its own stations, and a city whose slots are all taken by other companies cannot be run through. Placing a station early in a busy city can block a rival.';
   function trainEconomics(d, me, m) {
@@ -2607,7 +2609,7 @@
     '1862': ['Pick the train variant that fits the routes your company can actually reach.', 'Watch which charters (parliamentary obligations) are still available; they decide which companies can start.'],
     '1849: Kingdom of the Two Sicilies': ['With hex trains, a long route through many small towns can beat a short one between big cities: count edges, not stops.', 'Aim for revenue at least equal to your share price; falling short moves the price left even when you pay out.', 'Avoid leaving shares in the bank pool at the end of a stock round: the price drops a step.', 'Know which company starts next in the queue; buying into it early decides who runs it.'],
     'The Old Prince 1871': ['PEIR shares cannot be sold and become 10% shares of the company they belong to when it floats: think of them as cheap entries into future companies.', 'H trains reward dense track with many towns; + trains reward links between cities. Plan your track for the trains you expect to run.', 'The Union Bank lets its owner start or buy into a company with outside money once per stock round; watch who holds it.', 'Splitting off a branch can give you a second presidency, but it halves the parent shareholding of everyone.'],
-    '1817': ['Loans are cheap early, but interest grows and a low price with many loans can liquidate a company.', 'A short pays you if the price falls, but you pay its dividends while it is open.', 'Small 2-share companies are cheap to start and can grow into 5- and 10-share companies later.']
+    '1817': ['Loans are cheap early, but interest grows and a low price with many loans can liquidate a company.', 'A short pays you if the price falls, but you pay its dividends while it is open.', 'Small 2-share companies are cheap to start and can grow into 5- and 10-share companies later.', 'Watch how many steps a company is from the acquisition zone: every loan and every withheld dividend moves it one step closer.', 'If your company is liquidated, you pay the loans its cash and the winning bid do not cover.']
   };
   function thumbsHtml(d) {
     var t = (THUMBS[d.title] || []);
@@ -3586,7 +3588,7 @@
     if (nt && (nb.phase || nb.rust.length || nb.obs.length)) {
       var mineHit = nb.rust.filter(function (x) { return mine(x.c); }), mineObs = nb.obs.filter(function (x) { return mine(x.c); });
       var txt = 'The next train bought (<b>' + esc(nt.name) + '</b>, ' + esc(m(nt.price)) + ')' + (nb.phase ? ' starts phase <b>' + esc(nb.phase.name) + '</b>' : '') +
-        (nb.rust.length ? (nb.phase ? ' and' : '') + ' rusts trains of ' + nb.rust.map(function (x) { return sqw(x.c.color) + '<b>' + esc(x.c.name) + '</b>' + (x.left === 0 ? ' <span class="st-crit">(left without trains)</span>' : ''); }).join(', ') : '') +
+        (nb.rust.length ? (nb.phase ? ' and' : '') + ' rusts trains of ' + nb.rust.map(function (x) { return sqw(x.c.color) + '<b>' + esc(x.c.name) + '</b>' + (x.left === 0 ? ' <span class="st-crit">(left without trains' + (d.noEbuy && d.deal && d.deal.zones ? ': liquidated unless it buys one' : '') + ')</span>' : ''); }).join(', ') : '') +
         (nb.obs.length ? ((nb.phase || nb.rust.length) ? '; it also makes trains obsolete (they leave at a later point under this title\'s rules) for ' : ' makes trains obsolete for ') + nb.obs.map(function (x) { return sqw(x.c.color) + '<b>' + esc(x.c.name) + '</b> (' + x.n + ')'; }).join(', ') : '') + '.';
       add(mineHit.some(function (x) { return x.left === 0; }) ? 3 : (mineHit.length || mineObs.length) ? 2 : 1, txt);
     }
