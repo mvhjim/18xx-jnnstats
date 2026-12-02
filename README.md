@@ -102,11 +102,12 @@ Always:
 - **History (⏱):** press ⏱ at the top and a slider appears. Drag it, or press ◀ ▶, and the whole window shows the game as it was at the end of that round: standings, corporations, trains, bank, market and log. It is paused and read only; **back to now** returns to the current state. Each step replays the game, so it takes a second or two the first time (visited rounds are remembered).
 - **Hover linking:** hover a company anywhere and it lights up in every table and chart on screen.
 - **Corporations:** whether the treasury covers the cheapest train or an emergency buy is needed, train health (*safe*, *will rust*, *obsolete*, *trainless in N buys*), tokens, loans and interest.
+- **Loans, shorts and takeovers** (1817 family): each company's health and verdict (steps to the acquisition zone, loans, interest due, what its president would pay in a liquidation), the interest-rate outlook, loans over time, every open short with its result so far, the takeover going on now with what each share would get, and the history of mergers, conversions and takeovers.
 - **Minors & private companies** (collapsed by default): owners over time and when each closed.
 
 ## Tested titles
 
-Tested on **82 games across 20 titles**. For all **67 finished games** with a recorded result, the replayed final scores match the site's official result exactly, including The Old Prince 1871, 1877: Stockholm Tramways and 1849: Kingdom of the Two Sicilies (12 games each). 1817 was checked again on 4 more finished games (loans, shorts, mergers and acquisitions): scores exact, market and routes correct.
+Tested on **82 games across 20 titles**. For all **67 finished games** with a recorded result, the replayed final scores match the site's official result exactly, including The Old Prince 1871, 1877: Stockholm Tramways and 1849: Kingdom of the Two Sicilies (12 games each). 1817 was checked again on 8 finished games (loans, shorts, mergers and acquisitions), each also at 16 points during the game for the *Loans, shorts and takeovers* card: scores exact, market and routes correct, every open short matched to its opening price.
 
 The stock market grid was additionally checked on live and finished games of these titles: every company with a share price stands on the square with that price.
 
