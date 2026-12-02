@@ -17,7 +17,7 @@
  */
 (function () {
   'use strict';
-  var VERSION = '0.37.4';
+  var VERSION = '0.38.0';
   // JNN-API: the version of the programming interface other tools (JNN-Engine) build on.
   // Minor = additions only; a new major means a change that can break them. See docs/API.md.
   var API_VERSION = '1.1';
@@ -323,7 +323,7 @@
     var cellType = function (cl) { return cl && !nil(cl) ? s(call(cl, 'type')) : ''; };
     var hasZones = mkt.some(function (row) { return (row || []).some(function (cl) { return ZONE.test(cellType(cl)); }); });
     var shortsOk = rt(g, 'entity_shorts');
-    if (!loanInfo && !hasZones && !shortsOk) return null;
+    if (!hasZones && !shortsOk) return null; // titles with loans but no M&A zones keep their loans in the Corporations card
     var loanVal = num(call(g, 'loan_value')) || 0;
     var out = { zones: hasZones, corps: {}, shorts: [], shortDone: {}, events: [], ma: null, liqHad: {}, loanValue: loanVal, shortsOk: shortsOk };
     var engCorp = {}; g.$corporations().forEach(function (co) { engCorp[s(co.$name())] = co; });

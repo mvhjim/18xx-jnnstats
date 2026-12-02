@@ -2,6 +2,35 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.38.0] - 2026-12-02
+
+### Added
+- **Loans, shorts and takeovers** (1817 family), a new card under *Companies*:
+  - **Company health:** each company's size, how many steps it is from the acquisition zone of the stock market, loans, interest due and treasury. It also shows what its president would pay if it were liquidated, and a verdict: safe, a few steps from the zone, cash short of the interest, no train, or already in a zone.
+  - **Interest:** loans outstanding, the rate now and next, and what more loans taken or repaid would do to the rate.
+  - **Loans over time:** a chart of each company's loans at the end of every round.
+  - **Short positions:** each open short with the price it was opened at, the price now, the dividends paid on it, and the net result so far. Below it: closed shorts per player, and dividends paid on shorts over the game. Shorts carried into the surviving company of a merger are followed there.
+  - **The takeover going on now:** in an Acquisition round, what is up for sale, why, the highest bid, what the buyer gets, what each share would be paid, and in a liquidation how much of the loans the president must cover.
+  - **Mergers, conversions and takeovers:** every merger, conversion, liquidation and sale, with the round, the price, the bidder and what the shareholders got.
+- **Watch-outs for the 1817 family:**
+  - the train exported at the end of each operating round, and what it starts or rusts;
+  - companies in or near the danger zones;
+  - a company of yours with no train, or without the cash for its interest;
+  - your open shorts;
+  - the takeover in progress.
+- **Learning mode:** explanations of the Merger and Conversion round and of the Acquisition round, glossary entries for the acquisition and liquidation zones and for liquidation, and plain words for the *offer* and *remove a station* moves.
+
+### Fixed
+- **1817 family: no emergency train buys.** In these titles a president never pays for a train: a company without one is liquidated at the end of its turn. The window no longer says a president must pay for a train or sell shares; it says the company will be liquidated.
+- The engine's interest lines say "2 more loans" instead of "2 more loan".
+
+### Tested
+- 8 finished 1817 games, each at 16 points in the game:
+  - every open short matched to the price it was opened at;
+  - all 5 takeover auctions in progress that were found were read correctly;
+  - the card drew without an error.
+- Regression on 1846, 1862, The Old Prince 1871, 1849, 1830, 1889 and 1856: final scores exact and every card drawn.
+
 ## [0.37.4] - 2026-11-16
 
 ### Changed
