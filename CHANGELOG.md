@@ -2,6 +2,11 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.38.1] - 2026-12-02
+
+### Added
+- **JNN-API 1.2:** `setMyName(name)` lets JNN-Engine store *I am* itself. In privacy mode it stores the real name, as the ⋯ menu does.
+
 ## [0.38.0] - 2026-12-02
 
 ### Added

@@ -17,10 +17,10 @@
  */
 (function () {
   'use strict';
-  var VERSION = '0.38.0';
+  var VERSION = '0.38.1';
   // JNN-API: the version of the programming interface other tools (JNN-Engine) build on.
   // Minor = additions only; a new major means a change that can break them. See docs/API.md.
-  var API_VERSION = '1.1';
+  var API_VERSION = '1.2';
   var LIBRARY = !!window.__jnnLibrary; // loaded by another tool: expose the API only, open no window
   var REFRESH_MS = 10000;
   var REPO_URL = 'https://github.com/mvhjim/18xx-jnnstats';
@@ -5254,7 +5254,8 @@
       isDark: isDark, esc: esc, setDark: function (v) { ST.dark = !!v; }, // setDark: theme for colour swatches in library mode
       shareImage: shareImage,
       // settings shared with JNN-stats (stored in the browser)
-      privacyOn: privacyOn, learnLevel: learnLevel, myName: myName
+      privacyOn: privacyOn, learnLevel: learnLevel, myName: myName,
+      setMyName: function (v) { lsSet('xxStats.me', privacyOn() && ST.aliasRev && ST.aliasRev[v] ? ST.aliasRev[v] : String(v || '')); } // (1.2) store "I am"; a privacy alias is stored as the real name
     };
   }
   if (LIBRARY) {
