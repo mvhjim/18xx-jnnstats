@@ -350,7 +350,7 @@
     for (var i = 0; i < log.length; i++) {
       var msg = s(call(log[i], 'message')), x;
       if (!msg) continue;
-      if ((x = /^-- (.+?) --$/.exec(msg)) && /Round/.test(x[1])) { roundLbl = x[1].replace(/ \(of \d+\)/, ''); continue; }
+      if ((x = /^-- (.+?) --$/.exec(msg)) && /\bRound\b/.test(x[1]) && !/^Phase /.test(x[1])) { roundLbl = x[1].replace(/ \(of \d+\)/, ''); continue; }
       if ((x = /^(.+?) shorts an? (\d+)% share of (.+?) for (\S+)$/.exec(msg))) { (open[key(x[1], x[3])] = open[key(x[1], x[3])] || []).push(moneyOf(x[4])); continue; }
       if ((x = /^(.+?) buys an? (\d+)% share of (.+?) (?:from .*? )?for (\S+)$/.exec(msg)) && open[key(x[1], x[3])] && open[key(x[1], x[3])].length) {
         var at = open[key(x[1], x[3])].shift(), d0 = done[x[1]] = done[x[1]] || { n: 0, gain: 0 }; d0.n++; d0.gain += at - moneyOf(x[4]); continue;
@@ -1064,7 +1064,7 @@
     if (corps.some(function (c) { return c.loans > 0; }) || rt(g, 'interest_owed')) {
       loanInfo = { rate: num(call(g, 'interest_rate')), future: rt(g, 'future_interest_rate') ? num(call(g, 'future_interest_rate')) : null, value: num(call(g, 'loan_value')),
         total: corps.reduce(function (a, c) { return a + c.loans; }, 0), owed: corps.reduce(function (a, c) { return a + c.interestOwed; }, 0) };
-      try { var ich = call(g, 'interest_change'); if (ich && ich[0]) loanInfo.change = ich[0].map(function (x) { return { text: s(x[0]), rate: num(x[1]) }; }); } catch (eIc) {}
+      try { var ich = call(g, 'interest_change'); if (ich && ich[0]) loanInfo.change = ich[0].map(function (x) { return { text: s(x[0]).replace(/\b(\d+) more loan(?!s)/, function (q, n) { return n + ' more loan' + (n === '1' ? '' : 's'); }), rate: num(x[1]) }; }); } catch (eIc) {}
     }
     var deal = null;
     try { deal = dealInfo(g, r, corps, log, finished, loanInfo); } catch (eDl) { deal = null; }
