@@ -164,7 +164,7 @@ Not affiliated with 18xx.games; thanks to its authors for an open, well-structur
 
 ## Views
 
-Every card and tab in the window, one picture each. They were taken from two finished games (1846 and 1862; the 1817 card from a public 1817 game, at a point during the game) in dark mode, with versions 0.26.0–0.31.0 in privacy mode (players shown as Player 1–4); a few cards that did not change are from 0.25.1. The live-game cards come from the 1846 game in History mode (after OR 5.1), with *I am* set to Player 1. Click a section to open it.
+Every card and tab in the window, one picture each, in dark mode and privacy mode (players shown as *Player 1*, *Player 2* and so on). Most were taken with version 0.38.1 from two finished public games, an 1846 and an 1862. The live-game cards come from the same 1846 game partway through (operating round 5.2, and stock round 6 for the stock round helper), with *I am* set to Player 1 and Learning mode on. The 1817 card comes from a public 1817 game partway through. A few pictures of parts that only open in the full window (History, the ⋯ menu's Compare and Glossary, *Learn this title*, the ⓘ and square explainers, the share card, the what-if sandbox, route mistakes and Follow the round) are from earlier versions (0.25.1–0.31.0); they still show how those parts work. Click a section to open it.
 
 <details>
 <summary><b>Top bar, menu and History</b></summary>
@@ -542,7 +542,7 @@ Further down: the interest-rate outlook, loans over time, every open short with 
 
 **Map sketch.** Draws the routes of one company or all of them on the board's hex grid; *Heat* shows the hexes run through most.
 
-![Map sketch](docs/views/1846-routes-map.jpg)
+![Map sketch, 1862](docs/views/1862-routes-map.jpg)
 
 **Train history: Timing.** Trains bought per player and company, money spent and when.
 
