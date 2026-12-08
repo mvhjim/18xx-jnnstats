@@ -58,5 +58,9 @@ Load `version.js` first (it sets `__xxSha` and `__xxApi`), check `__xxApi`, then
 | `marketHtml(d, dark, me, roundIndex, money)` *(1.1)* | the stock market grid |
 | `roundBanner(d, me)`, `yourTurnHtml(d, me, money)` *(1.1)* | Learning-mode explanations of the round and of what the rules allow now |
 | `isDark(window)`, `setDark(bool)`, `esc(text)` *(1.1)* | the theme setting (read it, and tell the library which theme you draw in), and HTML escaping |
+| `sinceHtml(d, me)` *(1.3)* | the live cards for a narrow (phone) screen: everything since your own last move (or the latest moves), newest first, the rest folded away |
+| `watchOutsHtml(d, me, money)`, `threatHtml(d, me, money)` *(1.3)* | things easy to miss right now (yours first), and what the other players can do next |
+| `srHelperHtml(d, me, money)` *(1.3)* | the stock round helper, one company per row |
+| `endClockHtml(d)` *(1.3)* | how close the game is to ending |
 
 The data model returned by `extract` is the same one the dashboard uses. Fields may be added in minor versions; fields are only removed or renamed in a new major version.

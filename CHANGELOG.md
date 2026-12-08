@@ -2,6 +2,14 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.39.0] - unreleased (test branch)
+
+### Added
+- **JNN-API 1.3: the live cards for a phone screen.** JNN-Engine can now play on a phone, where there is no room for this window beside it. So the live parts of the dashboard are offered in a compact form: *Since your last turn*, *Watch-outs*, *Threat radar*, the *Stock round helper* (one company per row) and the *Game-end clock*. This window's own cards are unchanged.
+
+### Changed
+- *Watch-outs* now says "pick your name under I am" without naming the ⋯ menu, so the same text also fits JNN-Engine.
+
 ## [0.38.2] - 2026-12-08
 
 ### Changed
