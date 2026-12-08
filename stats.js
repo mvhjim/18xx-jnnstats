@@ -12919,9 +12919,11 @@
       '</h2><p class="sub">Newest first.' +
       (rc
         ? ''
-        : me
-          ? ' You have not moved yet in this game.'
-          : ' Pick your name under <b>I am</b> to see everything since your own last move.') +
+        : !me
+          ? ' Pick your name under <b>I am</b> to see everything since your own last move.'
+          : d.recap
+            ? ' Nothing has happened since your own last move.'
+            : ' You have not moved yet in this game.') +
       '</p>' +
       foldList(lines, 8) +
       '</section>'
