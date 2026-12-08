@@ -24,19 +24,19 @@ document.head.appendChild(s);
 window.addEventListener('jnnstats:ready', function (ev) { var J = ev.detail; /* window.JNNStats */ });
 ```
 
-Load `version.js` first (it sets `__xxSha` and `__xxApi`), check `__xxApi`, then load `stats.js` at that commit. In library mode the script keeps its own state, so a JNN-stats window running from the same page is not affected. When JNN-stats is started normally, `window.JNNStats` is set as well.
+Load `version.js` first (it sets `__xxSha` and `__xxApi`), check `__xxApi`, then load `stats.js` at that commit. In library mode the script keeps its own state, so an 18xx-JNNstats window running from the same page is not affected. When 18xx-JNNstats is started normally, `window.JNNStats` is set as well.
 
 ## What is in it
 
 | Member | What it does |
 |---|---|
-| `apiVersion`, `version`, `repo` | API version, JNN-stats version, repository URL |
+| `apiVersion`, `version`, `repo` | API version, 18xx-JNNstats version, repository URL |
 | `fetchGameText(id)` | Promise of the game's JSON text from 18xx.games (names anonymised in privacy mode) |
 | `ensureTitle(title)` | Promise; loads the title's rules code from 18xx.games if needed |
 | `loadGame(text)` | replays the game with the site's rules engine; returns the engine game |
 | `applyActions(game, actions)` | applies new moves to a replayed game; `false` means "reload from scratch" |
 | `effectiveActions(raw)` | the game's moves after undo/redo are taken into account |
-| `extract(game, raw)` | the data model all JNN-stats cards are drawn from (players, companies, market, trains, routes, log, analysis…) |
+| `extract(game, raw)` | the data model all 18xx-JNNstats cards are drawn from (players, companies, market, trains, routes, log, analysis…) |
 | `whyLine(d, line)` | a plain-words explanation of one log line, or `null` |
 | `routeWhy(d, stops, revenue, train)` | HTML: a run broken down stop by stop |
 | `explainSquare(d, row, col)` | HTML: what a stock market square means |
@@ -46,11 +46,11 @@ Load `version.js` first (it sets `__xxSha` and `__xxApi`), check `__xxApi`, then
 | `teachMoments(d)` | the decisions and events that shaped the game |
 | `decisionScores(d)`, `styleVectors(d)` | decision score and style fingerprint per player |
 | `whatIf(raw, effectiveActions, index, change)` | Promise; replays the rest of the game on a copy with one decision changed |
-| `css()` | the JNN-stats stylesheet as text, for a matching look |
+| `css()` | the 18xx-JNNstats stylesheet as text, for a matching look |
 | `palette(dark)` | the player colours (respects the colour-blind setting) |
-| `render(window, d)` | draws the full JNN-stats dashboard into a window |
+| `render(window, d)` | draws the full 18xx-JNNstats dashboard into a window |
 | `shareImage(...)` | the share card canvas |
-| `privacyOn()`, `learnLevel()`, `myName(names)` | the user's JNN-stats settings, stored in the browser |
+| `privacyOn()`, `learnLevel()`, `myName(names)` | the user's 18xx-JNNstats settings, stored in the browser |
 | `setMyName(name)` *(1.2)* | stores *I am* (a privacy alias is stored as the real name) |
 | `boardSvg(d, hx, paths, maxWidth)` *(1.1)* | the board as SVG: tiles, cities, stations, optional route lines |
 | `routePaths(d, round, corp, positions)` *(1.1)* | route lines of one operating round for `boardSvg` |

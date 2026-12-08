@@ -2,6 +2,18 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.38.2] - 2026-12-08
+
+### Changed
+- **Code made easier to read; nothing changes for players.**
+  - The file is formatted with Prettier: one statement per line instead of long packed lines. A parser check confirms the program is exactly the same.
+  - Every function has a one-line comment saying what it does, and the top of the file has a map of its sections.
+  - Comments no longer refer to internal work-package codes.
+  - Variables reused for a second purpose inside the drawing code now have their own names.
+  - Two unused helpers are removed.
+- The tool's name is written the same way everywhere: **18xx-JNNstats**.
+- `CONTRIBUTING.md` has a code-style section, and the release steps now use the full commit hash.
+
 ## [0.38.1] - 2026-12-02
 
 ### Added
