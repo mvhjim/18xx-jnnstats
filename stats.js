@@ -31,10 +31,10 @@
  */
 (function () {
   'use strict';
-  var VERSION = '0.38.2';
+  var VERSION = '0.39.0';
   // JNN-API: the version of the programming interface other tools (JNN-Engine) build on.
   // Minor = additions only; a new major means a change that can break them. See docs/API.md.
-  var API_VERSION = '1.2';
+  var API_VERSION = '1.3';
   var LIBRARY = !!window.__jnnLibrary; // loaded by another tool: expose the API only, open no window
   var REFRESH_MS = 10000;
   var REPO_URL = 'https://github.com/mvhjim/18xx-jnnstats';
@@ -3169,6 +3169,8 @@
     '.nowline{margin:0 0 8px;font-size:14px}.pill.yours{background:var(--good);border-color:var(--good);color:#fff}.mename{background:color-mix(in srgb,var(--accent) 22%,transparent);border-radius:4px;padding:0 3px}',
     '.chips{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 10px}.chip{border:1px solid var(--border);border-radius:999px;padding:1px 9px;font-size:12px}.chip.done{opacity:.5}.chip.current{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);font-weight:650}',
     '.tile .d2{font-size:12px;color:var(--text-secondary);margin-top:2px}.sm{font-size:13px;color:var(--text-muted);font-weight:400}.tile .v.sm2{font-size:15px;color:var(--text-muted)}',
+    // the compact live cards (JNN-API 1.3): no inner scrolling, folded lists, one company per row
+    '.lcard .feed{max-height:none;overflow:visible}.lcard details summary{cursor:pointer;color:var(--accent);font-size:13px;padding:6px 0}.lcard p{margin:4px 0;font-size:13px}ul.srh{list-style:none;margin:0;padding:0}ul.srh li{padding:6px 0;border-bottom:1px solid var(--grid);font-size:13px;line-height:1.45}ul.srh li:last-child{border-bottom:0}ul.srh .sw{margin-right:4px}',
     '.feed{list-style:none;margin:0;padding:0;max-height:260px;overflow:auto}.feed li{padding:3px 0 3px 14px;border-bottom:1px solid var(--grid);position:relative;font-size:12.5px}.feed li.head{color:var(--text-muted);font-size:11.5px}',
     '.feed li.new{font-weight:600}.feed li.new:before,.newdot{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent)}.feed li.new:before{position:absolute;left:1px;top:8px}',
     'button.lnk{font:inherit;font-size:12px;border:0;background:none;color:var(--accent);cursor:pointer;padding:0;text-decoration:underline}',
@@ -12659,7 +12661,7 @@
     var cls = ['', 'wo1', 'wo2', 'wo3'];
     return (
       '<section class="card wide"><h2>Watch-outs</h2><p class="sub">Things that are easy to miss right now' +
-      (me ? ', for you first' : '; pick your name under <b>I am</b> in the ⋯ menu for personal ones') +
+      (me ? ', for you first' : '; pick your name under <b>I am</b> for personal ones') +
       '.</p><ul class="wo">' +
       items
         .slice(0, 6)
@@ -12878,6 +12880,158 @@
       h.join('') +
       '</section>'
     );
+  }
+
+  // ---------- Compact live cards for narrow screens (JNN-API 1.3) ----------
+  // The live parts of the dashboard drawn small enough for a phone. JNN-Engine shows them in its phone layer,
+  // where there is no room for the 18xx-JNNstats window beside it. The full-size cards in the dashboard stay as
+  // they are; these are built from the same data model.
+
+  // a list of log lines; past the first few, the rest folds away behind "N more"
+  function foldList(lines, first) {
+    var li = function (f) {
+      return '<li class="' + (f.head ? 'head' : '') + '">' + esc(f.msg) + '</li>';
+    };
+    var rest = lines.slice(first);
+    return (
+      '<ul class="feed">' +
+      lines.slice(0, first).map(li).join('') +
+      '</ul>' +
+      (rest.length
+        ? '<details><summary>' +
+          rest.length +
+          ' more</summary><ul class="feed">' +
+          rest.map(li).join('') +
+          '</ul></details>'
+        : '')
+    );
+  }
+  // what happened since your own last move (or the latest moves when there is none), newest first
+  function sinceHtml(d, me) {
+    var rc = me && d.recap && d.recap.lines.length ? d.recap : null,
+      lines = rc ? rc.lines : (d.feed || []).slice(0, 30);
+    if (!lines.length) return '';
+    return (
+      '<section class="card lcard"><h2>' +
+      (rc
+        ? 'Since your last turn <small class="sm">' + rc.total + (rc.total >= 120 ? '+' : '') + ' lines</small>'
+        : 'Latest moves') +
+      '</h2><p class="sub">Newest first.' +
+      (rc
+        ? ''
+        : me
+          ? ' You have not moved yet in this game.'
+          : ' Pick your name under <b>I am</b> to see everything since your own last move.') +
+      '</p>' +
+      foldList(lines, 8) +
+      '</section>'
+    );
+  }
+  // stock round helper, one company per row: price, shares left, where the price goes, the presidency
+  function srHelperHtml(d, me, m) {
+    var L = d.live;
+    if (d.finished || !L || !L.market || !L.market.length) return '';
+    var arrow = function (k, v) {
+      if (v == null) return '—';
+      var dl = v - k.price;
+      return (
+        '<b>' +
+        esc(m(v)) +
+        '</b> <span class="' +
+        (dl > 0 ? 'up' : dl < 0 ? 'down' : 'flat') +
+        '">' +
+        (dl > 0 ? '▲' : dl < 0 ? '▼' : '■') +
+        '</span>'
+      );
+    };
+    return (
+      '<section class="card lcard"><h2>Stock round helper</h2><p class="sub">Shares left, what a share pays, and where the price goes next' +
+      (L.hasPreview ? ' (if the company earns what it did last time)' : '') +
+      '.</p><ul class="srh">' +
+      L.market
+        .map(function (k) {
+          var pres = !k.pres
+            ? ''
+            : '<div>President <span' +
+              (k.pres.name === me ? ' class="mename"' : '') +
+              '>' +
+              esc(k.pres.name) +
+              '</span> ' +
+              k.pres.pct +
+              '%' +
+              (k.chal && k.need <= 2
+                ? ' · <span class="' +
+                  (k.need <= 1 ? 'st-crit">⚠ ' : 'st-warn">') +
+                  esc(k.chal.name) +
+                  ' (' +
+                  k.chal.pct +
+                  '%) ' +
+                  (k.need <= 1
+                    ? 'takes it with 1 more share' + (k.canTake ? '' : ', none available now')
+                    : 'needs 2 more') +
+                  '</span>'
+                : '') +
+              '</div>';
+          return (
+            '<li><div><i class="sw" style="background:' +
+            displayColor(k.color, ST.dark) +
+            '"></i><b>' +
+            esc(k.name) +
+            '</b> ' +
+            esc(m(k.price)) +
+            ' · IPO ' +
+            (k.ipo ? k.ipo + '×' + k.sharePct + '%' : '0') +
+            ' · market ' +
+            (k.pool ? k.pool + '×' + k.sharePct + '%' : '0') +
+            '</div><div class="sm">' +
+            (k.dps == null
+              ? 'No dividend yet'
+              : 'Last ' + esc(m(k.dps)) + '/share' + (k.yield == null ? '' : ' (' + k.yield.toFixed(1) + '%)')) +
+            (L.hasPreview ? ' · pays → ' + arrow(k, k.ifPay) + ' · withholds → ' + arrow(k, k.ifHold) : '') +
+            '</div>' +
+            pres +
+            '</li>'
+          );
+        })
+        .join('') +
+      '</ul></section>'
+    );
+  }
+  // how close the game is to ending
+  function endClockHtml(d) {
+    var en = d.live && d.live.end;
+    if (d.finished || !en) return '';
+    var parts = [];
+    if (en.triggered)
+      parts.push(
+        '<p><b class="st-crit">The game end is triggered:</b> ' +
+          esc(en.triggered.reason) +
+          ', so it ends ' +
+          esc(en.triggered.timing) +
+          '.</p>'
+      );
+    else {
+      if (en.bankORs != null)
+        parts.push(
+          '<p>About <b>' +
+            (en.bankORs < 10 ? en.bankORs.toFixed(1) : Math.round(en.bankORs)) +
+            ' operating rounds</b> until the bank runs dry at this pace.</p>'
+        );
+      (en.conditions || []).forEach(function (c) {
+        if (c.via)
+          parts.push(
+            '<p>' +
+              esc(c.text || c.reason) +
+              ': the train that triggers it (<b>' +
+              esc(c.via.train) +
+              '</b>) is ' +
+              (c.via.away === 1 ? 'the next one bought' : c.via.away + ' trains away') +
+              '.</p>'
+          );
+      });
+    }
+    if (!parts.length) return '';
+    return '<section class="card lcard"><h2>Game-end clock</h2>' + parts.join('') + '</section>';
   }
   // Turn pacing: time between moves per player, from the timestamps the site keeps
   function pacingCard(d, pal, me) {
@@ -19752,6 +19906,12 @@
       marketHtml: gridBody, // (d, dark, me, roundIndex, money) -> html of the stock market grid
       roundBanner: roundBanner, // (d, me) -> html: what kind of round it is (Learning mode)
       yourTurnHtml: yourTurnCard, // (d, me, money) -> html: what the rules allow now (Learning mode)
+      // 1.3: the live cards, for a phone screen where the 18xx-JNNstats window does not fit beside
+      sinceHtml: sinceHtml, // (d, me) -> html: since your last turn (or the latest moves), newest first
+      watchOutsHtml: watchOuts, // (d, me, money) -> html: things easy to miss right now, yours first
+      threatHtml: threatRadar, // (d, me, money) -> html: what the others can do next (train, rust, presidencies)
+      srHelperHtml: srHelperHtml, // (d, me, money) -> html: stock round helper, one company per row
+      endClockHtml: endClockHtml, // (d) -> html: how close the game is to ending
       isDark: isDark,
       esc: esc,
       setDark: function (v) {
